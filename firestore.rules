@@ -1,0 +1,701 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'anshikatrivedi22@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdminEmail() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems, maxItemLen) {
+      return arr is list && arr.size() <= maxItems && (
+        arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen)
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'accountStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyStr(data.email, 3, 200)
+        && isNonEmptyStr(data.displayName, 1, 120)
+        && data.role in ['athlete', 'coach', 'academy', 'facility_owner', 'admin']
+        && data.accountStatus in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyStr(data.email, 3, 200)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidAthleteProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'age', 'city', 'area', 'preferredSport',
+          'experienceLevel', 'skillLevel', 'trainingGoals', 'monthlyBudget',
+          'preferredTimings', 'isUnder18', 'parentalConsent', 'privacyMode',
+          'profileCompletion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'fullName', 'age', 'city', 'area', 'preferredSport',
+          'experienceLevel', 'skillLevel', 'trainingGoals', 'monthlyBudget',
+          'preferredTimings', 'previousAchievements', 'photoUrl', 'performanceVideoUrl',
+          'isUnder18', 'parentalConsent', 'guardianName', 'guardianContact',
+          'privacyMode', 'profileCompletion', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isNonEmptyStr(data.fullName, 2, 120)
+        && data.age is int && data.age >= 6 && data.age <= 75
+        && data.city == 'Ahmedabad'
+        && isNonEmptyStr(data.area, 2, 80)
+        && data.preferredSport in ['Football', 'Athletics']
+        && data.experienceLevel in ['Beginner', 'Intermediate', 'Competitive', 'State/National']
+        && data.skillLevel in ['Developing', 'Club Level', 'District Level', 'Elite']
+        && isNonEmptyStr(data.trainingGoals, 3, 600)
+        && data.monthlyBudget is int && data.monthlyBudget >= 0 && data.monthlyBudget <= 100000
+        && data.preferredTimings in [
+          'Early Morning (5:30–8:00 AM)',
+          'Morning (8:00–11:00 AM)',
+          'Evening (4:30–7:00 PM)',
+          'Late Evening (7:00–9:00 PM)',
+          'Weekends Only'
+        ]
+        && (!('previousAchievements' in data) || isOptionalStr(data.previousAchievements, 800))
+        && (!('photoUrl' in data) || isOptionalStr(data.photoUrl, 500))
+        && (!('performanceVideoUrl' in data) || isOptionalStr(data.performanceVideoUrl, 500))
+        && data.isUnder18 is bool
+        && data.parentalConsent is bool
+        && (data.age >= 18 || (data.isUnder18 == true && data.parentalConsent == true && 'guardianName' in data && isNonEmptyStr(data.guardianName, 2, 120) && 'guardianContact' in data && isNonEmptyStr(data.guardianContact, 5, 80)))
+        && (!('guardianName' in data) || isOptionalStr(data.guardianName, 120))
+        && (!('guardianContact' in data) || isOptionalStr(data.guardianContact, 80))
+        && data.privacyMode in ['coaches_academies', 'private']
+        && data.profileCompletion is int && data.profileCompletion >= 0 && data.profileCompletion <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachOrAcademy(data) {
+      return data.keys().hasAll([
+          'ownerId', 'listingType', 'name', 'sport', 'city', 'area',
+          'experienceYears', 'skillLevelsServed', 'qualifications', 'programmes',
+          'monthlyFee', 'timings', 'contactPhone', 'contactEmail', 'description',
+          'verificationStatus', 'subscriptionTier', 'isFeatured', 'isSampleDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'listingType', 'name', 'sport', 'city', 'area', 'address',
+          'experienceYears', 'skillLevelsServed', 'qualifications', 'programmes',
+          'monthlyFee', 'timings', 'contactPhone', 'contactEmail', 'photoUrl',
+          'description', 'verificationStatus', 'subscriptionTier', 'isFeatured',
+          'isSampleDemo', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.listingType in ['coach', 'academy']
+        && isNonEmptyStr(data.name, 2, 140)
+        && data.sport in ['Football', 'Athletics']
+        && data.city == 'Ahmedabad'
+        && isNonEmptyStr(data.area, 2, 80)
+        && (!('address' in data) || isOptionalStr(data.address, 240))
+        && data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 60
+        && isBoundedStringList(data.skillLevelsServed, 6, 40)
+        && isNonEmptyStr(data.qualifications, 2, 400)
+        && isBoundedStringList(data.programmes, 10, 100)
+        && data.monthlyFee is int && data.monthlyFee >= 0 && data.monthlyFee <= 100000
+        && isBoundedStringList(data.timings, 10, 60)
+        && isNonEmptyStr(data.contactPhone, 5, 40)
+        && isNonEmptyStr(data.contactEmail, 5, 160)
+        && (!('photoUrl' in data) || isOptionalStr(data.photoUrl, 500))
+        && isNonEmptyStr(data.description, 10, 1000)
+        && data.verificationStatus in ['pending', 'verified', 'rejected', 'sample_demo']
+        && data.subscriptionTier in ['free', 'coach_pro', 'academy_featured', 'brand_partner']
+        && data.isFeatured is bool
+        && data.isSampleDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFacility(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'sport', 'facilityType', 'city', 'area', 'address',
+          'amenities', 'pricingLabel', 'priceAmount', 'timings', 'contactInfo',
+          'description', 'verificationStatus', 'isSampleDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'sport', 'facilityType', 'city', 'area', 'address',
+          'amenities', 'pricingLabel', 'priceAmount', 'timings', 'contactInfo',
+          'photoUrl', 'description', 'verificationStatus', 'isSampleDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.name, 2, 140)
+        && data.sport in ['Football', 'Athletics', 'Both']
+        && data.facilityType in ['Football Ground', 'Football Turf', 'Athletics Track', 'Running Track', 'Athletics Training Centre']
+        && data.city == 'Ahmedabad'
+        && isNonEmptyStr(data.area, 2, 80)
+        && isNonEmptyStr(data.address, 4, 240)
+        && isBoundedStringList(data.amenities, 12, 60)
+        && isNonEmptyStr(data.pricingLabel, 2, 120)
+        && data.priceAmount is int && data.priceAmount >= 0 && data.priceAmount <= 100000
+        && isNonEmptyStr(data.timings, 3, 120)
+        && isNonEmptyStr(data.contactInfo, 5, 160)
+        && (!('photoUrl' in data) || isOptionalStr(data.photoUrl, 500))
+        && isNonEmptyStr(data.description, 10, 800)
+        && data.verificationStatus in ['pending', 'verified', 'rejected', 'sample_demo']
+        && data.isSampleDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOpportunity(data) {
+      return data.keys().hasAll([
+          'createdBy', 'eventName', 'sport', 'category', 'organiser', 'city',
+          'area', 'venue', 'eventDate', 'registrationDeadline', 'eligibility',
+          'fees', 'feeAmount', 'applicationInstructions', 'verificationStatus',
+          'isSampleDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'createdBy', 'eventName', 'sport', 'category', 'organiser', 'city',
+          'area', 'venue', 'eventDate', 'registrationDeadline', 'eligibility',
+          'fees', 'feeAmount', 'applicationInstructions', 'verificationStatus',
+          'isSampleDemo', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.createdBy)
+        && isNonEmptyStr(data.eventName, 3, 160)
+        && data.sport in ['Football', 'Athletics']
+        && data.category in ['Tournament', 'Trial', 'Competition', 'Camp', 'Scholarship', 'Talent Identification']
+        && isNonEmptyStr(data.organiser, 2, 140)
+        && data.city == 'Ahmedabad'
+        && isNonEmptyStr(data.area, 2, 80)
+        && isNonEmptyStr(data.venue, 3, 200)
+        && isNonEmptyStr(data.eventDate, 4, 40)
+        && isNonEmptyStr(data.registrationDeadline, 4, 40)
+        && isNonEmptyStr(data.eligibility, 2, 240)
+        && isNonEmptyStr(data.fees, 1, 80)
+        && data.feeAmount is int && data.feeAmount >= 0 && data.feeAmount <= 100000
+        && isNonEmptyStr(data.applicationInstructions, 5, 800)
+        && data.verificationStatus in ['pending', 'verified', 'rejected', 'sample_demo']
+        && data.isSampleDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'athleteId', 'athleteName', 'opportunityId', 'opportunityTitle',
+          'sport', 'organiser', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'athleteId', 'athleteName', 'opportunityId', 'opportunityTitle',
+          'sport', 'organiser', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.athleteId)
+        && isNonEmptyStr(data.athleteName, 1, 120)
+        && isValidId(data.opportunityId)
+        && isNonEmptyStr(data.opportunityTitle, 3, 160)
+        && data.sport in ['Football', 'Athletics']
+        && isNonEmptyStr(data.organiser, 2, 140)
+        && data.status in ['saved', 'applied', 'shortlisted', 'accepted', 'withdrawn']
+        && (!('notes' in data) || isOptionalStr(data.notes, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'athleteId', 'athleteName', 'athleteArea', 'athleteSport', 'targetId',
+          'targetOwnerId', 'targetName', 'targetType', 'message',
+          'preferredTiming', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'athleteId', 'athleteName', 'athleteArea', 'athleteSport', 'targetId',
+          'targetOwnerId', 'targetName', 'targetType', 'message',
+          'preferredTiming', 'status', 'coachReply', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.athleteId)
+        && isNonEmptyStr(data.athleteName, 1, 120)
+        && isNonEmptyStr(data.athleteArea, 2, 80)
+        && data.athleteSport in ['Football', 'Athletics']
+        && isValidId(data.targetId)
+        && isValidId(data.targetOwnerId)
+        && isNonEmptyStr(data.targetName, 2, 140)
+        && data.targetType in ['coach_academy', 'facility']
+        && isNonEmptyStr(data.message, 3, 600)
+        && isNonEmptyStr(data.preferredTiming, 2, 80)
+        && data.status in ['pending', 'responded', 'archived']
+        && (!('coachReply' in data) || isOptionalStr(data.coachReply, 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'reporterId', 'targetId', 'targetCollection', 'targetName',
+          'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterId', 'targetId', 'targetCollection', 'targetName',
+          'reason', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.reporterId)
+        && isValidId(data.targetId)
+        && data.targetCollection in ['coachesAndAcademies', 'facilities', 'opportunities']
+        && isNonEmptyStr(data.targetName, 2, 160)
+        && isNonEmptyStr(data.reason, 5, 500)
+        && data.status in ['open', 'resolved', 'dismissed']
+        && (!('adminNotes' in data) || isOptionalStr(data.adminNotes, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriptionIntent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'listingId', 'planId', 'billingStatus',
+          'monthlyPriceInr', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'listingId', 'planId', 'billingStatus',
+          'monthlyPriceInr', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.listingId)
+        && data.planId in ['free', 'coach_pro', 'academy_featured', 'brand_partner']
+        && data.billingStatus in ['inactive_preview', 'waitlist', 'pending_gateway']
+        && data.monthlyPriceInr is int && data.monthlyPriceInr >= 0 && data.monthlyPriceInr <= 500000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().uid == request.auth.uid);
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().accountStatus == 'active'
+        && (
+          incoming().role in ['athlete', 'coach', 'academy', 'facility_owner'] ||
+          (incoming().role == 'admin' && isAdmin())
+        );
+
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && existing().accountStatus == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdminEmail();
+      allow create, update, delete: if isValidId(userId) && isAdmin() && (
+        request.method == 'delete' || isValidAdminRecord(incoming())
+      );
+    }
+
+    match /athleteProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidAthleteProfile(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidAthleteProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'age', 'area', 'preferredSport', 'experienceLevel',
+              'skillLevel', 'trainingGoals', 'monthlyBudget', 'preferredTimings',
+              'previousAchievements', 'photoUrl', 'performanceVideoUrl',
+              'isUnder18', 'parentalConsent', 'guardianName', 'guardianContact',
+              'privacyMode', 'profileCompletion', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /coachesAndAcademies/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().verificationStatus in ['verified', 'sample_demo'] ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || isBootstrappedAdminEmail();
+
+      allow create: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidCoachOrAcademy(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().verificationStatus == 'pending'
+            && incoming().isFeatured == false
+            && incoming().isSampleDemo == false
+            && incoming().subscriptionTier == 'free'
+          )
+        );
+
+      allow update: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidCoachOrAcademy(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().isFeatured == existing().isFeatured
+            && incoming().isSampleDemo == existing().isSampleDemo
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'listingType', 'name', 'sport', 'area', 'address', 'experienceYears',
+              'skillLevelsServed', 'qualifications', 'programmes', 'monthlyFee',
+              'timings', 'contactPhone', 'contactEmail', 'photoUrl', 'description',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(listingId) && (
+        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+    }
+
+    match /facilities/{facilityId} {
+      allow get: if isValidId(facilityId) && (
+        existing().verificationStatus in ['verified', 'sample_demo'] ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || isBootstrappedAdminEmail();
+
+      allow create: if isValidId(facilityId)
+        && isVerifiedUser()
+        && isValidFacility(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().verificationStatus == 'pending' && incoming().isSampleDemo == false)
+        );
+
+      allow update: if isValidId(facilityId)
+        && isVerifiedUser()
+        && isValidFacility(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().isSampleDemo == existing().isSampleDemo
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'sport', 'facilityType', 'area', 'address', 'amenities',
+              'pricingLabel', 'priceAmount', 'timings', 'contactInfo', 'photoUrl',
+              'description', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(facilityId) && (
+        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+    }
+
+    match /opportunities/{opportunityId} {
+      allow get: if isValidId(opportunityId) && (
+        existing().verificationStatus in ['verified', 'sample_demo'] ||
+        (isVerifiedUser() && existing().createdBy == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
+        || (isVerifiedUser() && existing().createdBy == request.auth.uid)
+        || isBootstrappedAdminEmail();
+
+      allow create: if isValidId(opportunityId)
+        && isVerifiedUser()
+        && isValidOpportunity(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().verificationStatus == 'pending' && incoming().isSampleDemo == false)
+        );
+
+      allow update: if isValidId(opportunityId)
+        && isVerifiedUser()
+        && isValidOpportunity(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().createdBy == request.auth.uid
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().isSampleDemo == existing().isSampleDemo
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'eventName', 'sport', 'category', 'organiser', 'area', 'venue',
+              'eventDate', 'registrationDeadline', 'eligibility', 'fees',
+              'feeAmount', 'applicationInstructions', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(opportunityId) && (
+        isAdmin() || (isVerifiedUser() && existing().createdBy == request.auth.uid)
+      );
+    }
+
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        (isVerifiedUser() && existing().athleteId == request.auth.uid) || isAdmin()
+      );
+
+      allow list: if (isVerifiedUser() && existing().athleteId == request.auth.uid)
+        || isBootstrappedAdminEmail();
+
+      allow create: if isValidId(applicationId)
+        && isVerifiedUser()
+        && isValidApplication(incoming())
+        && incoming().athleteId == request.auth.uid
+        && incoming().status in ['saved', 'applied']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(applicationId)
+        && isVerifiedUser()
+        && isValidApplication(incoming())
+        && incoming().athleteId == existing().athleteId
+        && incoming().opportunityId == existing().opportunityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().athleteId == request.auth.uid
+            && existing().status != 'withdrawn'
+            && incoming().status in ['saved', 'applied', 'withdrawn']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(applicationId) && (
+        isAdmin() || (isVerifiedUser() && existing().athleteId == request.auth.uid)
+      );
+    }
+
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && (
+        isAdmin() || (
+          isVerifiedUser() && (
+            existing().athleteId == request.auth.uid ||
+            existing().targetOwnerId == request.auth.uid
+          )
+        )
+      );
+
+      allow list: if isBootstrappedAdminEmail() || (
+        isVerifiedUser() && (
+          existing().athleteId == request.auth.uid ||
+          existing().targetOwnerId == request.auth.uid
+        )
+      );
+
+      allow create: if isValidId(enquiryId)
+        && isVerifiedUser()
+        && isValidEnquiry(incoming())
+        && incoming().athleteId == request.auth.uid
+        && incoming().status == 'pending'
+        && !('coachReply' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(enquiryId)
+        && isVerifiedUser()
+        && isValidEnquiry(incoming())
+        && incoming().athleteId == existing().athleteId
+        && incoming().targetId == existing().targetId
+        && incoming().targetOwnerId == existing().targetOwnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().targetOwnerId == request.auth.uid
+            && existing().status != 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'coachReply', 'updatedAt'])
+          ) ||
+          (
+            existing().athleteId == request.auth.uid
+            && incoming().status == 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin() || (isVerifiedUser() && existing().reporterId == request.auth.uid)
+      );
+      allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().reporterId == request.auth.uid);
+
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminNotes' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && (
+        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().ownerId == request.auth.uid);
+
+      allow create: if isValidId(subscriptionId)
+        && isVerifiedUser()
+        && isValidSubscriptionIntent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().billingStatus in ['inactive_preview', 'waitlist']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(subscriptionId)
+        && isVerifiedUser()
+        && isValidSubscriptionIntent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().billingStatus in ['inactive_preview', 'waitlist']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['planId', 'billingStatus', 'monthlyPriceInr', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(subscriptionId) && isAdmin();
+    }
+  }
+}

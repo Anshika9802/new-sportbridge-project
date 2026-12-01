@@ -1,0 +1,779 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account metadata and role assignment for SportBridge AI.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["athlete", "coach", "academy", "facility_owner", "admin"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator grant record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "AthleteProfile": {
+      "title": "AthleteProfile",
+      "description": "Athlete profile in Ahmedabad for Football or Athletics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "age": {
+          "type": "integer"
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Ahmedabad"]
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "preferredSport": {
+          "type": "string",
+          "enum": ["Football", "Athletics"]
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["Beginner", "Intermediate", "Competitive", "State/National"]
+        },
+        "skillLevel": {
+          "type": "string",
+          "enum": ["Developing", "Club Level", "District Level", "Elite"]
+        },
+        "trainingGoals": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "monthlyBudget": {
+          "type": "integer"
+        },
+        "preferredTimings": {
+          "type": "string",
+          "enum": ["Early Morning (5:30–8:00 AM)", "Morning (8:00–11:00 AM)", "Evening (4:30–7:00 PM)", "Late Evening (7:00–9:00 PM)", "Weekends Only"]
+        },
+        "previousAchievements": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "performanceVideoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isUnder18": {
+          "type": "boolean"
+        },
+        "parentalConsent": {
+          "type": "boolean"
+        },
+        "guardianName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "guardianContact": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "privacyMode": {
+          "type": "string",
+          "enum": ["coaches_academies", "private"]
+        },
+        "profileCompletion": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "age",
+        "city",
+        "area",
+        "preferredSport",
+        "experienceLevel",
+        "skillLevel",
+        "trainingGoals",
+        "monthlyBudget",
+        "preferredTimings",
+        "isUnder18",
+        "parentalConsent",
+        "privacyMode",
+        "profileCompletion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoachOrAcademy": {
+      "title": "CoachOrAcademy",
+      "description": "Football or Athletics coach and academy listing in Ahmedabad.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listingType": {
+          "type": "string",
+          "enum": ["coach", "academy"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["Football", "Athletics"]
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Ahmedabad"]
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "experienceYears": {
+          "type": "integer"
+        },
+        "skillLevelsServed": {
+          "type": "array"
+        },
+        "qualifications": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "programmes": {
+          "type": "array"
+        },
+        "monthlyFee": {
+          "type": "integer"
+        },
+        "timings": {
+          "type": "array"
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected", "sample_demo"]
+        },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["free", "coach_pro", "academy_featured", "brand_partner"]
+        },
+        "isFeatured": {
+          "type": "boolean"
+        },
+        "isSampleDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "listingType",
+        "name",
+        "sport",
+        "city",
+        "area",
+        "experienceYears",
+        "skillLevelsServed",
+        "qualifications",
+        "programmes",
+        "monthlyFee",
+        "timings",
+        "contactPhone",
+        "contactEmail",
+        "description",
+        "verificationStatus",
+        "subscriptionTier",
+        "isFeatured",
+        "isSampleDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Facility": {
+      "title": "Facility",
+      "description": "Football ground or athletics track training facility in Ahmedabad.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["Football", "Athletics", "Both"]
+        },
+        "facilityType": {
+          "type": "string",
+          "enum": ["Football Ground", "Football Turf", "Athletics Track", "Running Track", "Athletics Training Centre"]
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Ahmedabad"]
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "amenities": {
+          "type": "array"
+        },
+        "pricingLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "priceAmount": {
+          "type": "integer"
+        },
+        "timings": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "contactInfo": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected", "sample_demo"]
+        },
+        "isSampleDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "sport",
+        "facilityType",
+        "city",
+        "area",
+        "address",
+        "amenities",
+        "pricingLabel",
+        "priceAmount",
+        "timings",
+        "contactInfo",
+        "description",
+        "verificationStatus",
+        "isSampleDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Opportunity": {
+      "title": "Opportunity",
+      "description": "Football or Athletics tournament, trial, competition, camp, or scholarship in Ahmedabad.",
+      "type": "object",
+      "properties": {
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["Football", "Athletics"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Tournament", "Trial", "Competition", "Camp", "Scholarship", "Talent Identification"]
+        },
+        "organiser": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Ahmedabad"]
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "venue": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "eventDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "registrationDeadline": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "eligibility": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "fees": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "feeAmount": {
+          "type": "integer"
+        },
+        "applicationInstructions": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected", "sample_demo"]
+        },
+        "isSampleDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "createdBy",
+        "eventName",
+        "sport",
+        "category",
+        "organiser",
+        "city",
+        "area",
+        "venue",
+        "eventDate",
+        "registrationDeadline",
+        "eligibility",
+        "fees",
+        "feeAmount",
+        "applicationInstructions",
+        "verificationStatus",
+        "isSampleDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Athlete saved bookmark or application to an opportunity.",
+      "type": "object",
+      "properties": {
+        "athleteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "athleteName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "opportunityId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "opportunityTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["Football", "Athletics"]
+        },
+        "organiser": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["saved", "applied", "shortlisted", "accepted", "withdrawn"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "athleteId",
+        "athleteName",
+        "opportunityId",
+        "opportunityTitle",
+        "sport",
+        "organiser",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Direct training enquiry from an athlete to a coach, academy, or facility.",
+      "type": "object",
+      "properties": {
+        "athleteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "athleteName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "athleteArea": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "athleteSport": {
+          "type": "string",
+          "enum": ["Football", "Athletics"]
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetOwnerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["coach_academy", "facility"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "preferredTiming": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "responded", "archived"]
+        },
+        "coachReply": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "athleteId",
+        "athleteName",
+        "athleteArea",
+        "athleteSport",
+        "targetId",
+        "targetOwnerId",
+        "targetName",
+        "targetType",
+        "message",
+        "preferredTiming",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User-submitted report flagging inaccurate or inappropriate listings for admin review.",
+      "type": "object",
+      "properties": {
+        "reporterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetCollection": {
+          "type": "string",
+          "enum": ["coachesAndAcademies", "facilities", "opportunities"]
+        },
+        "targetName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved", "dismissed"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reporterId",
+        "targetId",
+        "targetCollection",
+        "targetName",
+        "reason",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubscriptionIntent": {
+      "title": "SubscriptionIntent",
+      "description": "Future monetization tier structure without active payment collection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["free", "coach_pro", "academy_featured", "brand_partner"]
+        },
+        "billingStatus": {
+          "type": "string",
+          "enum": ["inactive_preview", "waitlist", "pending_gateway"]
+        },
+        "monthlyPriceInr": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "listingId",
+        "planId",
+        "billingStatus",
+        "monthlyPriceInr",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account records keyed by Firebase Auth UID."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Explicit administrator registry."
+    },
+    "/athleteProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/AthleteProfile" },
+      "description": "Private athlete development profiles keyed by UID."
+    },
+    "/coachesAndAcademies/{listingId}": {
+      "schema": { "$ref": "#/entities/CoachOrAcademy" },
+      "description": "Football and Athletics coaches and academies in Ahmedabad."
+    },
+    "/facilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/Facility" },
+      "description": "Football grounds and athletics tracks in Ahmedabad."
+    },
+    "/opportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/Opportunity" },
+      "description": "Football and Athletics tournaments, trials, camps, and scholarships."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "Saved opportunities and submitted applications per athlete."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Athlete-to-coach/academy/facility training enquiries."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "User-reported listings for administrator review."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/SubscriptionIntent" },
+      "description": "Monetization plan management structures (payment gateway deferred)."
+    }
+  }
+}

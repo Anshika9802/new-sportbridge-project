@@ -1,0 +1,8 @@
+{
+  "name": "SportBridge AI",
+  "description": "Connecting aspiring Football and Athletics athletes in Ahmedabad with affordable coaching, academies, training facilities, competitions, and AI-powered recommendations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
