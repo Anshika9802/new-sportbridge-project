@@ -1,27 +1,35 @@
-import React, { useState } from 'react';
-import { CheckCircle2, CreditCard, PlusCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, CreditCard, ExternalLink, Lock, PlusCircle, UserCheck } from 'lucide-react';
+import { VerificationBadge } from '../components/VerificationBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { SUBSCRIPTION_PLANS } from '../data/demoCatalog';
 import {
   createCoachOrAcademy,
   createFacility,
   createOpportunity,
+  getSharedAthleteProfilesForIds,
   replyToEnquiry,
   saveSubscriptionIntent,
 } from '../services/firestoreService';
 import {
+  AGE_GROUPS,
   AHMEDABAD_AREAS,
+  COACHING_CATEGORIES,
+  EXPERIENCE_LEVELS,
   FACILITY_TYPES,
   OPPORTUNITY_CATEGORIES,
   SKILL_LEVELS,
   SPORTS,
   TIMING_SLOTS,
   type CoachOrAcademy,
+  type CoachingCategory,
   type Enquiry,
   type Facility,
   type FacilitySportType,
   type FacilityType,
   type OpportunityCategory,
+  type SharedAthleteProfile,
   type SportType,
   type SubscriptionIntent,
 } from '../types/sportbridge';
@@ -33,6 +41,12 @@ interface PartnerDashboardPageProps {
   mySubscriptions: SubscriptionIntent[];
 }
 
+function isValidOptionalUrl(value: string): boolean {
+  const v = value.trim();
+  if (!v) return true;
+  return /^https?:\/\/.+/i.test(v);
+}
+
 export function PartnerDashboardPage({
   myCoaches,
   myFacilities,
@@ -40,6 +54,8 @@ export function PartnerDashboardPage({
   mySubscriptions,
 }: PartnerDashboardPageProps) {
   const { firebaseUser, userAccount } = useAuth();
+  const { showToast } = useToast();
+
   const [activeTab, setActiveTab] = useState<'coaching' | 'facility' | 'opportunity' | 'enquiries' | 'plans'>(
     userAccount?.role === 'facility_owner' ? 'facility' : 'coaching'
   );
@@ -50,9 +66,12 @@ export function PartnerDashboardPage({
   );
   const [coachName, setCoachName] = useState('');
   const [coachSport, setCoachSport] = useState<SportType>('Football');
+  const [coachingCategory, setCoachingCategory] = useState<CoachingCategory>('Technical & Tactical');
   const [coachArea, setCoachArea] = useState<string>('Navrangpura');
   const [coachAddress, setCoachAddress] = useState('');
   const [experienceYears, setExperienceYears] = useState(5);
+  const [selectedExpLevels, setSelectedExpLevels] = useState<string[]>(['Beginner', 'Intermediate']);
+  const [selectedAgeGroups, setSelectedAgeGroups] = useState<string[]>(['U-14', 'U-16', 'U-18']);
   const [selectedSkills, setSelectedSkills] = useState<string[]>(['Developing', 'Club Level']);
   const [qualifications, setQualifications] = useState('');
   const [programmesText, setProgrammesText] = useState('Foundation Ball Mastery, Evening Tactical Batch');
@@ -91,8 +110,23 @@ export function PartnerDashboardPage({
   const [oppFeeAmount, setOppFeeAmount] = useState(0);
   const [oppInstructions, setOppInstructions] = useState('');
 
-  // Reply state
+  // Reply & shared athlete card state
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [sharedAthletes, setSharedAthletes] = useState<Record<string, SharedAthleteProfile | null>>({});
+
+  useEffect(() => {
+    let active = true;
+    if (incomingEnquiries.length === 0) {
+      setSharedAthletes({});
+      return;
+    }
+    getSharedAthleteProfilesForIds(incomingEnquiries.map((e) => e.athleteId)).then((profiles) => {
+      if (active) setSharedAthletes(profiles);
+    });
+    return () => {
+      active = false;
+    };
+  }, [incomingEnquiries]);
 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -105,17 +139,34 @@ export function PartnerDashboardPage({
   const handleCreateCoach = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
-    setBusy(true);
     setMsg('');
     setErr('');
+
+    if (coachName.trim().length < 3) {
+      setErr('Coach or academy name must be at least 3 characters.');
+      return;
+    }
+    if (contactPhone.trim().length < 7) {
+      setErr('Please enter a valid contact phone number.');
+      return;
+    }
+    if (!isValidOptionalUrl(photoUrl)) {
+      setErr('Photo URL must begin with http:// or https://.');
+      return;
+    }
+
+    setBusy(true);
     try {
       await createCoachOrAcademy(firebaseUser.uid, {
         listingType,
         name: coachName,
         sport: coachSport,
+        coachingCategory,
         area: coachArea,
         address: coachAddress,
         experienceYears,
+        experienceLevelsServed: selectedExpLevels.length ? selectedExpLevels : ['Beginner'],
+        ageGroups: selectedAgeGroups.length ? selectedAgeGroups : ['U-16'],
         skillLevelsServed: selectedSkills.length ? selectedSkills : ['Developing'],
         qualifications,
         programmes: programmesText.split(',').map((s) => s.trim()).filter(Boolean),
@@ -129,9 +180,13 @@ export function PartnerDashboardPage({
       setCoachName('');
       setQualifications('');
       setDescription('');
-      setMsg('Coaching / Academy listing submitted for Administrator verification.');
+      const successText = 'Coaching / Academy listing submitted. Status: Unverified · Pending Admin Review.';
+      setMsg(successText);
+      showToast('success', successText);
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Unable to save listing.');
+      const errText = error instanceof Error ? error.message : 'Unable to save listing.';
+      setErr(errText);
+      showToast('error', errText);
     } finally {
       setBusy(false);
     }
@@ -140,9 +195,15 @@ export function PartnerDashboardPage({
   const handleCreateFacility = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
-    setBusy(true);
     setMsg('');
     setErr('');
+
+    if (!isValidOptionalUrl(facPhoto)) {
+      setErr('Facility photo URL must begin with http:// or https://.');
+      return;
+    }
+
+    setBusy(true);
     try {
       await createFacility(firebaseUser.uid, {
         name: facName,
@@ -161,9 +222,13 @@ export function PartnerDashboardPage({
       setFacName('');
       setFacAddress('');
       setFacDesc('');
-      setMsg('Sports facility submitted for Administrator verification.');
+      const successText = 'Sports facility submitted. Status: Unverified · Pending Admin Review.';
+      setMsg(successText);
+      showToast('success', successText);
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Unable to submit facility.');
+      const errText = error instanceof Error ? error.message : 'Unable to submit facility.';
+      setErr(errText);
+      showToast('error', errText);
     } finally {
       setBusy(false);
     }
@@ -172,9 +237,15 @@ export function PartnerDashboardPage({
   const handleCreateOpportunity = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
-    setBusy(true);
     setMsg('');
     setErr('');
+
+    if (oppDeadline > oppDate) {
+      setErr('Registration deadline should be on or before the event date.');
+      return;
+    }
+
+    setBusy(true);
     try {
       await createOpportunity(firebaseUser.uid, {
         eventName: oppName,
@@ -193,9 +264,13 @@ export function PartnerDashboardPage({
       setOppName('');
       setOppEligibility('');
       setOppInstructions('');
-      setMsg('Opportunity submitted for Administrator verification.');
+      const successText = 'Opportunity submitted. Status: Unverified · Pending Admin Review.';
+      setMsg(successText);
+      showToast('success', successText);
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Unable to submit opportunity.');
+      const errText = error instanceof Error ? error.message : 'Unable to submit opportunity.';
+      setErr(errText);
+      showToast('error', errText);
     } finally {
       setBusy(false);
     }
@@ -203,13 +278,20 @@ export function PartnerDashboardPage({
 
   const handleSendReply = async (enquiryId: string) => {
     const reply = (replyDrafts[enquiryId] || '').trim();
-    if (!reply) return;
+    if (reply.length < 3) {
+      setErr('Please enter a meaningful reply before sending.');
+      return;
+    }
     setBusy(true);
+    setErr('');
     try {
       await replyToEnquiry(enquiryId, reply);
       setMsg('Reply sent to athlete.');
+      showToast('success', 'Reply delivered to athlete.');
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Unable to send reply.');
+      const errText = error instanceof Error ? error.message : 'Unable to send reply.';
+      setErr(errText);
+      showToast('error', errText);
     } finally {
       setBusy(false);
     }
@@ -220,6 +302,7 @@ export function PartnerDashboardPage({
     const targetListingId = myCoaches[0]?.id || myFacilities[0]?.id || 'account_level_intent';
     setBusy(true);
     setMsg('');
+    setErr('');
     try {
       await saveSubscriptionIntent({
         ownerId: firebaseUser.uid,
@@ -227,11 +310,13 @@ export function PartnerDashboardPage({
         planId,
         monthlyPriceInr: priceInr,
       });
-      setMsg(
-        `Saved "${planId}" tier preference. Payment collection remains inactive until payment gateway integration is enabled.`
-      );
+      const successText = `Saved "${planId}" tier preference. Payment collection remains inactive until payment gateway integration is enabled.`;
+      setMsg(successText);
+      showToast('success', 'Subscription preference saved.');
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Could not save subscription preference.');
+      const errText = error instanceof Error ? error.message : 'Could not save subscription preference.';
+      setErr(errText);
+      showToast('error', errText);
     } finally {
       setBusy(false);
     }
@@ -268,7 +353,7 @@ export function PartnerDashboardPage({
         </div>
       )}
       {err && (
-        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
+        <div role="alert" className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
           {err}
         </div>
       )}
@@ -311,7 +396,7 @@ export function PartnerDashboardPage({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Area</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Locality</label>
                 <select
                   value={coachArea}
                   onChange={(e) => setCoachArea(e.target.value)}
@@ -324,6 +409,23 @@ export function PartnerDashboardPage({
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Coaching Category
+              </label>
+              <select
+                value={coachingCategory}
+                onChange={(e) => setCoachingCategory(e.target.value as CoachingCategory)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                {COACHING_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -413,6 +515,50 @@ export function PartnerDashboardPage({
 
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-700">
+                Age Groups Trained
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {AGE_GROUPS.map((ag) => (
+                  <button
+                    key={ag}
+                    type="button"
+                    onClick={() => toggleItem(selectedAgeGroups, ag, setSelectedAgeGroups)}
+                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
+                      selectedAgeGroups.includes(ag)
+                        ? 'bg-[#0B162C] text-white border-[#0B162C]'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {ag}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Athlete Experience Levels Accepted
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {EXPERIENCE_LEVELS.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => toggleItem(selectedExpLevels, lvl, setSelectedExpLevels)}
+                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
+                      selectedExpLevels.includes(lvl)
+                        ? 'bg-[#0B162C] text-white border-[#0B162C]'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
                 Skill Levels Served
               </label>
               <div className="flex flex-wrap gap-2">
@@ -476,7 +622,7 @@ export function PartnerDashboardPage({
                 type="url"
                 value={photoUrl}
                 onChange={(e) => setPhotoUrl(e.target.value)}
-                placeholder="Photo / Logo URL (optional)"
+                placeholder="Photo URL (optional)"
                 className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
@@ -511,16 +657,10 @@ export function PartnerDashboardPage({
             ) : (
               <div className="divide-y divide-slate-100">
                 {myCoaches.map((c) => (
-                  <div key={c.id} className="py-3 space-y-1">
+                  <div key={c.id} className="py-3 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-bold text-[#0B162C]">{c.name}</p>
-                      <span
-                        className={`text-xs font-semibold capitalize ${
-                          c.verificationStatus === 'verified' ? 'text-[#047857]' : 'text-amber-700'
-                        }`}
-                      >
-                        {c.verificationStatus}
-                      </span>
+                      <VerificationBadge status={c.verificationStatus} isSampleDemo={c.isSampleDemo} isDemo={c.isDemo} dataType={c.dataType} compact />
                     </div>
                     <p className="text-xs text-slate-600">
                       {c.sport} · {c.area} · ₹{c.monthlyFee}/mo
@@ -654,9 +794,9 @@ export function PartnerDashboardPage({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg cursor-pointer"
+              className="w-full py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
             >
-              Submit Facility for Verification
+              {busy ? 'Submitting...' : 'Submit Facility for Verification'}
             </button>
           </form>
 
@@ -667,12 +807,10 @@ export function PartnerDashboardPage({
             ) : (
               <div className="divide-y divide-slate-100">
                 {myFacilities.map((f) => (
-                  <div key={f.id} className="py-3 space-y-1">
-                    <div className="flex items-center justify-between">
+                  <div key={f.id} className="py-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-bold text-[#0B162C]">{f.name}</p>
-                      <span className="text-xs font-semibold capitalize text-amber-700">
-                        {f.verificationStatus}
-                      </span>
+                      <VerificationBadge status={f.verificationStatus} isSampleDemo={f.isSampleDemo} isDemo={f.isDemo} dataType={f.dataType} compact />
                     </div>
                     <p className="text-xs text-slate-600">
                       {f.facilityType} · {f.area} · {f.pricingLabel}
@@ -815,9 +953,9 @@ export function PartnerDashboardPage({
           <button
             type="submit"
             disabled={busy}
-            className="px-6 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg cursor-pointer"
+            className="px-6 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
           >
-            Submit Opportunity for Verification
+            {busy ? 'Submitting...' : 'Submit Opportunity for Verification'}
           </button>
         </form>
       )}
@@ -829,46 +967,94 @@ export function PartnerDashboardPage({
             <p className="text-sm text-slate-500">No athlete enquiries received yet.</p>
           ) : (
             <div className="divide-y divide-slate-200">
-              {incomingEnquiries.map((enq) => (
-                <div key={enq.id} className="py-4 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-bold text-[#0B162C]">
-                      {enq.athleteName} · {enq.athleteSport} · {enq.athleteArea}
-                    </p>
-                    <span className="text-xs font-semibold text-[#047857] capitalize">
-                      {enq.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    For: {enq.targetName} · Timing: {enq.preferredTiming}
-                  </p>
-                  <p className="text-sm text-slate-700">{enq.message}</p>
-                  {enq.coachReply ? (
-                    <p className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-2.5">
-                      Your reply: {enq.coachReply}
-                    </p>
-                  ) : (
-                    <div className="flex gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={replyDrafts[enq.id] || ''}
-                        onChange={(e) =>
-                          setReplyDrafts((prev) => ({ ...prev, [enq.id]: e.target.value }))
-                        }
-                        placeholder="Write trial timing or fee response..."
-                        className="flex-1 px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleSendReply(enq.id)}
-                        className="px-4 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg cursor-pointer"
-                      >
-                        Send Reply
-                      </button>
+              {incomingEnquiries.map((enq) => {
+                const sharedProfile = sharedAthletes[enq.athleteId];
+                return (
+                  <div key={enq.id} className="py-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#0B162C]">
+                        {enq.athleteName} · {enq.athleteSport} · {enq.athleteArea}
+                      </p>
+                      <span className="text-xs font-semibold text-[#047857] capitalize">
+                        {enq.status}
+                      </span>
                     </div>
-                  )}
-                </div>
-              ))}
+                    <p className="text-xs text-slate-500">
+                      For: {enq.targetName} · Timing: {enq.preferredTiming}
+                    </p>
+                    <p className="text-sm text-slate-700">{enq.message}</p>
+
+                    {sharedProfile ? (
+                      <div className="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#0B162C]">
+                            <UserCheck className="w-3.5 h-3.5 text-[#047857]" />
+                            <span>Shared Athlete Development Card</span>
+                          </span>
+                          <span className="text-slate-500 tabular-nums">
+                            Age {sharedProfile.age} · {sharedProfile.experienceLevel} · {sharedProfile.skillLevel}
+                          </span>
+                        </div>
+                        <p className="text-slate-700">
+                          <span className="font-semibold text-[#0B162C]">Goals:</span>{' '}
+                          {sharedProfile.trainingGoals}
+                        </p>
+                        {sharedProfile.previousAchievements && (
+                          <p className="text-slate-600">
+                            <span className="font-semibold text-[#0B162C]">Achievements:</span>{' '}
+                            {sharedProfile.previousAchievements}
+                          </p>
+                        )}
+                        {sharedProfile.performanceVideoUrl && (
+                          <p className="text-slate-600 flex items-center gap-1.5">
+                            <span className="font-semibold text-[#0B162C]">Video:</span>
+                            <a
+                              href={sharedProfile.performanceVideoUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[#047857] font-semibold hover:underline"
+                            >
+                              <span>View Highlights</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <Lock className="w-3 h-3" />
+                        <span>Athlete profile is set to Private — only enquiry message details are shared.</span>
+                      </p>
+                    )}
+
+                    {enq.coachReply ? (
+                      <p className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-2.5">
+                        Your reply: {enq.coachReply}
+                      </p>
+                    ) : (
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={replyDrafts[enq.id] || ''}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [enq.id]: e.target.value }))
+                          }
+                          placeholder="Write trial timing or fee response..."
+                          className="flex-1 px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleSendReply(enq.id)}
+                          className="px-4 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
+                        >
+                          Send Reply
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, Lock, Mail, RefreshCw, Shield } from 'lucide-react';
+import { AlertCircle, Ban, CheckCircle2, Info, Lock, Mail, RefreshCw, Shield } from 'lucide-react';
 import { BOOTSTRAP_ADMIN_EMAIL, useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import type { AppRoute, UserRole } from '../types/sportbridge';
+import { formatFirebaseAuthError, formatRoleLabel } from '../utils/authHelpers';
 
 interface AuthPageProps {
   onNavigate: (route: AppRoute) => void;
@@ -35,7 +37,9 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
     firebaseUser,
     userAccount,
     isAdmin,
+    isSuspended,
     isEmailVerified,
+    authSyncError,
     pendingRole,
     setPendingRole,
     loginWithGoogle,
@@ -46,9 +50,11 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
     refreshVerificationState,
     logout,
   } = useAuth();
+  const { showToast } = useToast();
 
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [selectedRole, setSelectedRole] = useState<UserRole>(pendingRole);
+  const [adminAccessSelected, setAdminAccessSelected] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,43 +64,62 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
   const [showProviderNote, setShowProviderNote] = useState(false);
 
   const handleRoleSelect = (role: UserRole) => {
+    setAdminAccessSelected(false);
     setSelectedRole(role);
     setPendingRole(role);
+    setErrorMsg('');
   };
 
   const formatAuthError = (err: unknown): string => {
-    const raw = err instanceof Error ? err.message : String(err);
-    if (raw.includes('auth/operation-not-allowed')) {
+    const formatted = formatFirebaseAuthError(err);
+    if (formatted.showEmailProviderGuide) {
       setShowProviderNote(true);
-      return 'Email/Password sign-in is not yet enabled in the Firebase Console for this project. Use Google Sign-In below immediately, or enable Email/Password under Firebase Console -> Authentication -> Sign-in method.';
     }
-    if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password')) {
-      return 'Incorrect email or password. Please check your credentials or use Password Reset.';
-    }
-    if (raw.includes('auth/email-already-in-use')) {
-      return 'An account with this email already exists. Switch to Login or reset your password.';
-    }
-    if (raw.includes('auth/weak-password')) {
-      return 'Password must be at least 6 characters long.';
-    }
-    if (raw.includes('auth/popup-closed-by-user')) {
-      return 'Google Sign-In window was closed before completing authentication.';
-    }
-    return raw;
+    return formatted.message;
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (forceAdminFlow = false) => {
     setBusy(true);
     setErrorMsg('');
     setStatusMsg('');
+    const usingAdminFlow = forceAdminFlow || adminAccessSelected;
     try {
-      await loginWithGoogle(selectedRole);
-      onNavigate('dashboard');
+      const result = await loginWithGoogle(usingAdminFlow ? 'admin' : selectedRole);
+      if (result.accountStatus === 'suspended' && !result.isAdmin) {
+        setErrorMsg(
+          `Account Suspended: Your SportBridge AI account (${result.email}) has been suspended by an administrator. Contact support to restore access.`
+        );
+        return;
+      }
+      if (usingAdminFlow) {
+        if (result.isAdmin && result.isEmailVerified) {
+          onNavigate('admin');
+        } else {
+          setErrorMsg(
+            `Administrator access denied: the signed-in account (${result.email || 'unknown'}) does not have administrator permissions. Only authorised administrator emails (such as ${BOOTSTRAP_ADMIN_EMAIL}) can open the Admin Dashboard.`
+          );
+        }
+        return;
+      }
+      if (!result.isAdmin && result.role !== selectedRole) {
+        showToast(
+          'info',
+          `Signed in with your existing ${formatRoleLabel(result.role)} account (${result.email}). Role changes require an administrator.`
+        );
+      }
+      onNavigate(result.isAdmin && result.isEmailVerified ? 'admin' : 'dashboard');
     } catch (err) {
       setErrorMsg(formatAuthError(err));
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleAdminAccessClick = async () => {
+    setAdminAccessSelected(true);
+    setSelectedRole('admin');
+    setMode('login');
+    await handleGoogleSignIn(true);
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
@@ -104,9 +129,14 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
     setStatusMsg('');
     try {
       if (mode === 'register') {
+        if (adminAccessSelected) {
+          setErrorMsg(
+            'Administrator accounts cannot be self-registered. Switch to Login or use Google Sign-In with an authorised administrator email.'
+          );
+          return;
+        }
         if (!displayName.trim()) {
           setErrorMsg('Please enter your full name or academy name.');
-          setBusy(false);
           return;
         }
         await registerWithEmail({
@@ -116,11 +146,39 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
           role: selectedRole,
         });
         setStatusMsg(
-          'Account created! A verification email has been sent to your inbox. Please verify your email and click "Refresh Verification Status" below.'
+          'Account created! A verification email has been sent to your inbox. Please verify your email and click "I Have Verified — Refresh" below.'
         );
       } else if (mode === 'login') {
-        await loginWithEmail(email, password);
-        onNavigate('dashboard');
+        const result = await loginWithEmail(email, password);
+        if (!result.isEmailVerified) {
+          setStatusMsg(
+            'Please verify your email address using the link sent to your inbox before accessing your dashboard.'
+          );
+          return;
+        }
+        if (result.accountStatus === 'suspended' && !result.isAdmin) {
+          setErrorMsg(
+            `Account Suspended: Your SportBridge AI account (${result.email || email}) has been suspended by an administrator.`
+          );
+          return;
+        }
+        if (adminAccessSelected) {
+          if (result.isAdmin) {
+            onNavigate('admin');
+          } else {
+            setErrorMsg(
+              `Administrator access denied: ${result.email || email} does not have administrator permissions.`
+            );
+          }
+          return;
+        }
+        if (!result.isAdmin && result.role !== selectedRole) {
+          showToast(
+            'info',
+            `Signed in with your existing ${formatRoleLabel(result.role)} account (${result.email}).`
+          );
+        }
+        onNavigate(result.isAdmin && result.isEmailVerified ? 'admin' : 'dashboard');
       } else {
         await resetPassword(email);
         setStatusMsg('Password reset link sent to your email address. Check your inbox.');
@@ -136,9 +194,15 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
     setBusy(true);
     setErrorMsg('');
     try {
-      const verified = await refreshVerificationState();
-      if (verified) {
-        onNavigate('dashboard');
+      const result = await refreshVerificationState();
+      if (result) {
+        if (result.accountStatus === 'suspended' && !result.isAdmin) {
+          setErrorMsg(
+            `Account Suspended: Your SportBridge AI account (${result.email}) has been suspended by an administrator.`
+          );
+          return;
+        }
+        onNavigate(result.isAdmin ? 'admin' : 'dashboard');
       } else {
         setStatusMsg('Email not verified yet. Please click the verification link in your inbox, or use Google Sign-In.');
       }
@@ -184,11 +248,20 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
                 </button>
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={async () => {
-                    await resendVerificationEmail();
-                    setStatusMsg('Verification email re-sent.');
+                    setBusy(true);
+                    setErrorMsg('');
+                    try {
+                      await resendVerificationEmail();
+                      setStatusMsg('Verification email re-sent. Please check your inbox.');
+                    } catch (err) {
+                      setErrorMsg(formatAuthError(err));
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
-                  className="px-4 py-2.5 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg cursor-pointer"
+                  className="px-4 py-2.5 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg cursor-pointer disabled:opacity-50"
                 >
                   Resend Email
                 </button>
@@ -201,23 +274,89 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
                 </button>
               </div>
             </div>
-          ) : (
-            <div className="mt-6 space-y-5">
-              <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
-                <div className="text-sm text-emerald-900">
-                  Signed in as <strong>{userAccount?.displayName || firebaseUser.displayName}</strong> · Role:{' '}
-                  <strong className="capitalize">{(userAccount?.role || 'athlete').replace('_', ' ')}</strong>
-                  {isAdmin && ' (Administrator Verified)'}
+          ) : isSuspended ? (
+            <div className="mt-6 space-y-4">
+              <div
+                role="alert"
+                className="p-4 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-900"
+              >
+                <Ban className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+                <div className="text-sm space-y-1">
+                  <p className="font-bold">Account Suspended</p>
+                  <p className="text-xs leading-relaxed">
+                    Your account ({firebaseUser.email}) has been suspended by a SportBridge AI administrator. Dashboard actions, profile updates, enquiries, and applications are currently restricted.
+                  </p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => onNavigate('dashboard')}
+                  onClick={() => onNavigate('contact')}
                   className="px-5 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
                 >
-                  Open My Dashboard
+                  Contact Support
+                </button>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="px-5 py-2.5 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-5">
+              {authSyncError ? (
+                <div
+                  role="alert"
+                  className="p-4 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-3 text-xs text-rose-900"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  <span>{authSyncError}</span>
+                </div>
+              ) : (
+                <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div className="text-sm text-emerald-900">
+                    Signed in as <strong>{userAccount?.displayName || firebaseUser.displayName}</strong> · Role:{' '}
+                    <strong>
+                      {isAdmin ? 'Administrator (Verified)' : formatRoleLabel(userAccount?.role)}
+                    </strong>
+                  </div>
+                </div>
+              )}
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate(isAdmin ? 'admin' : 'dashboard')}
+                  className="px-5 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
+                >
+                  {isAdmin ? 'Open Admin Dashboard (Demo Data Management)' : 'Open My Dashboard'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isAdmin) {
+                      onNavigate('admin');
+                    } else {
+                      setErrorMsg(
+                        `Administrator access denied: your current account (${firebaseUser.email}) does not have administrator permissions. Normal athlete and coach accounts cannot open the Admin Dashboard.`
+                      );
+                    }
+                  }}
+                  className="px-4 py-2.5 border border-slate-300 text-[#0B162C] text-sm font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Admin Access
                 </button>
                 <button
                   type="button"
@@ -251,7 +390,7 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
 
           <div className="space-y-3 pt-2">
             {ROLE_CARDS.map((item) => {
-              const active = selectedRole === item.role;
+              const active = !adminAccessSelected && selectedRole === item.role;
               return (
                 <button
                   key={item.role}
@@ -272,12 +411,68 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
             })}
           </div>
 
-          <div className="p-4 rounded-xl bg-white border border-slate-200 text-xs text-slate-600 space-y-1.5">
-            <p className="font-semibold text-[#0B162C]">Administrator Access</p>
-            <p>
-              Administrator privileges are granted strictly to authorized platform operator emails (such as{' '}
-              <span className="font-mono-tabular text-[#0B162C]">{BOOTSTRAP_ADMIN_EMAIL}</span>) upon verified sign-in.
+          <div
+            className={`p-4 rounded-xl border text-xs space-y-2.5 transition-colors ${
+              adminAccessSelected
+                ? 'bg-[#0B162C] text-white border-[#0B162C]'
+                : 'bg-white text-slate-600 border-slate-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className={`font-bold text-sm ${adminAccessSelected ? 'text-white' : 'text-[#0B162C]'}`}>
+                Administrator Access
+              </p>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                  adminAccessSelected
+                    ? 'bg-[#00E676] text-[#0B162C]'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Restricted
+              </span>
+            </div>
+            <p className={adminAccessSelected ? 'text-slate-200' : 'text-slate-600'}>
+              Administrator privileges are granted strictly to authorised platform operator emails (such as{' '}
+              <span className={`font-mono-tabular ${adminAccessSelected ? 'text-[#00E676]' : 'text-[#0B162C]'}`}>
+                {BOOTSTRAP_ADMIN_EMAIL}
+              </span>
+              ) upon verified sign-in.
             </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleAdminAccessClick}
+                disabled={busy}
+                className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
+                  adminAccessSelected
+                    ? 'bg-[#00E676] text-[#0B162C] hover:bg-[#1ef08a]'
+                    : 'bg-[#0B162C] text-white hover:bg-[#132240]'
+                }`}
+              >
+                {busy && adminAccessSelected ? 'Signing in...' : 'Admin Access (Google Sign-In)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminAccessSelected(true);
+                  setSelectedRole('admin');
+                  setMode('login');
+                  setErrorMsg('');
+                  setStatusMsg(
+                    `Admin login mode selected. Sign in with ${BOOTSTRAP_ADMIN_EMAIL} using Google or Email & Password.`
+                  );
+                }}
+                disabled={busy}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer disabled:opacity-50 ${
+                  adminAccessSelected
+                    ? 'border-white/30 text-white hover:bg-white/10'
+                    : 'border-slate-300 text-[#0B162C] hover:bg-slate-50'
+                }`}
+              >
+                Use Admin Email Login
+              </button>
+            </div>
           </div>
         </div>
 
@@ -328,12 +523,14 @@ export function AuthPage({ onNavigate }: AuthPageProps) {
           <div className="mt-6">
             <button
               type="button"
-              onClick={handleGoogleSignIn}
+              onClick={() => handleGoogleSignIn(false)}
               disabled={busy}
               className="w-full py-3 px-4 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <span>
-                Continue with Google as {ROLE_CARDS.find((r) => r.role === selectedRole)?.title}
+                {adminAccessSelected
+                  ? 'Continue with Google as Administrator'
+                  : `Continue with Google as ${ROLE_CARDS.find((r) => r.role === selectedRole)?.title || 'Member'}`}
               </span>
             </button>
             <p className="mt-2 text-xs text-slate-500 text-center">

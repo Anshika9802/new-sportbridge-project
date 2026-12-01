@@ -36,13 +36,26 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdminEmail() {
-      return isVerifiedUser() && request.auth.token.email == 'anshikatrivedi22@gmail.com';
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'anshikatrivedi22@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrappedAdminEmail() || (
         isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    function isActiveUserAccount() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    function isVerifiedPartnerAccount() {
+      return isActiveUserAccount()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['coach', 'academy', 'facility_owner'];
     }
 
     function isNonEmptyStr(val, minLen, maxLen) {
@@ -95,7 +108,7 @@ service cloud.firestore {
           'experienceLevel', 'skillLevel', 'trainingGoals', 'monthlyBudget',
           'preferredTimings', 'previousAchievements', 'photoUrl', 'performanceVideoUrl',
           'isUnder18', 'parentalConsent', 'guardianName', 'guardianContact',
-          'privacyMode', 'profileCompletion', 'createdAt', 'updatedAt'
+          'privacyMode', 'profileCompletion', 'isDemo', 'dataType', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.userId)
         && isNonEmptyStr(data.fullName, 2, 120)
@@ -124,7 +137,48 @@ service cloud.firestore {
         && (!('guardianContact' in data) || isOptionalStr(data.guardianContact, 80))
         && data.privacyMode in ['coaches_academies', 'private']
         && data.profileCompletion is int && data.profileCompletion >= 0 && data.profileCompletion <= 100
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && (!('dataType' in data) || data.dataType in ['LIVE', 'DEMO'])
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedAthleteProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'age', 'city', 'area', 'preferredSport',
+          'experienceLevel', 'skillLevel', 'trainingGoals', 'preferredTimings',
+          'isUnder18', 'sharedWithCoaches', 'profileCompletion', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'fullName', 'age', 'city', 'area', 'preferredSport',
+          'experienceLevel', 'skillLevel', 'trainingGoals', 'preferredTimings',
+          'previousAchievements', 'photoUrl', 'performanceVideoUrl',
+          'isUnder18', 'sharedWithCoaches', 'profileCompletion', 'isDemo', 'dataType', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isNonEmptyStr(data.fullName, 2, 120)
+        && data.age is int && data.age >= 6 && data.age <= 75
+        && data.city == 'Ahmedabad'
+        && isNonEmptyStr(data.area, 2, 80)
+        && data.preferredSport in ['Football', 'Athletics']
+        && data.experienceLevel in ['Beginner', 'Intermediate', 'Competitive', 'State/National']
+        && data.skillLevel in ['Developing', 'Club Level', 'District Level', 'Elite']
+        && isNonEmptyStr(data.trainingGoals, 3, 600)
+        && data.preferredTimings in [
+          'Early Morning (5:30–8:00 AM)',
+          'Morning (8:00–11:00 AM)',
+          'Evening (4:30–7:00 PM)',
+          'Late Evening (7:00–9:00 PM)',
+          'Weekends Only'
+        ]
+        && (!('previousAchievements' in data) || isOptionalStr(data.previousAchievements, 800))
+        && (!('photoUrl' in data) || isOptionalStr(data.photoUrl, 500))
+        && (!('performanceVideoUrl' in data) || isOptionalStr(data.performanceVideoUrl, 500))
+        && data.isUnder18 is bool
+        && data.sharedWithCoaches == true
+        && data.profileCompletion is int && data.profileCompletion >= 0 && data.profileCompletion <= 100
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && (!('dataType' in data) || data.dataType in ['LIVE', 'DEMO'])
         && data.updatedAt is timestamp;
     }
 
@@ -138,10 +192,11 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'listingType', 'name', 'sport', 'city', 'area', 'address',
-          'experienceYears', 'skillLevelsServed', 'qualifications', 'programmes',
+          'experienceYears', 'experienceLevelsServed', 'ageGroups', 'coachingCategory',
+          'specialisations', 'skillLevelsServed', 'qualifications', 'programmes',
           'monthlyFee', 'timings', 'contactPhone', 'contactEmail', 'photoUrl',
           'description', 'verificationStatus', 'subscriptionTier', 'isFeatured',
-          'isSampleDemo', 'createdAt', 'updatedAt'
+          'isSampleDemo', 'isDemo', 'dataType', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.listingType in ['coach', 'academy']
@@ -151,6 +206,10 @@ service cloud.firestore {
         && isNonEmptyStr(data.area, 2, 80)
         && (!('address' in data) || isOptionalStr(data.address, 240))
         && data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 60
+        && (!('experienceLevelsServed' in data) || isBoundedStringList(data.experienceLevelsServed, 6, 40))
+        && (!('ageGroups' in data) || isBoundedStringList(data.ageGroups, 8, 40))
+        && (!('coachingCategory' in data) || isOptionalStr(data.coachingCategory, 80))
+        && (!('specialisations' in data) || isBoundedStringList(data.specialisations, 10, 80))
         && isBoundedStringList(data.skillLevelsServed, 6, 40)
         && isNonEmptyStr(data.qualifications, 2, 400)
         && isBoundedStringList(data.programmes, 10, 100)
@@ -164,6 +223,8 @@ service cloud.firestore {
         && data.subscriptionTier in ['free', 'coach_pro', 'academy_featured', 'brand_partner']
         && data.isFeatured is bool
         && data.isSampleDemo is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && (!('dataType' in data) || data.dataType in ['LIVE', 'DEMO'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -178,7 +239,7 @@ service cloud.firestore {
           'ownerId', 'name', 'sport', 'facilityType', 'city', 'area', 'address',
           'amenities', 'pricingLabel', 'priceAmount', 'timings', 'contactInfo',
           'photoUrl', 'description', 'verificationStatus', 'isSampleDemo',
-          'createdAt', 'updatedAt'
+          'isDemo', 'dataType', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && isNonEmptyStr(data.name, 2, 140)
@@ -196,6 +257,8 @@ service cloud.firestore {
         && isNonEmptyStr(data.description, 10, 800)
         && data.verificationStatus in ['pending', 'verified', 'rejected', 'sample_demo']
         && data.isSampleDemo is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && (!('dataType' in data) || data.dataType in ['LIVE', 'DEMO'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -211,7 +274,7 @@ service cloud.firestore {
           'createdBy', 'eventName', 'sport', 'category', 'organiser', 'city',
           'area', 'venue', 'eventDate', 'registrationDeadline', 'eligibility',
           'fees', 'feeAmount', 'applicationInstructions', 'verificationStatus',
-          'isSampleDemo', 'createdAt', 'updatedAt'
+          'isSampleDemo', 'isDemo', 'dataType', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.createdBy)
         && isNonEmptyStr(data.eventName, 3, 160)
@@ -229,6 +292,8 @@ service cloud.firestore {
         && isNonEmptyStr(data.applicationInstructions, 5, 800)
         && data.verificationStatus in ['pending', 'verified', 'rejected', 'sample_demo']
         && data.isSampleDemo is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && (!('dataType' in data) || data.dataType in ['LIVE', 'DEMO'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -319,6 +384,15 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPlatformSetting(data) {
+      return data.keys().hasAll(['demoModeEnabled', 'seededCount', 'updatedAt'])
+        && data.keys().hasOnly(['demoModeEnabled', 'seededCount', 'updatedBy', 'updatedAt'])
+        && data.demoModeEnabled is bool
+        && data.seededCount is int && data.seededCount >= 0 && data.seededCount <= 500
+        && (!('updatedBy' in data) || isOptionalStr(data.updatedBy, 200))
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
@@ -374,11 +448,22 @@ service cloud.firestore {
       allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().userId == request.auth.uid);
 
       allow create: if isValidId(userId)
-        && isOwner(userId)
         && isValidAthleteProfile(incoming())
-        && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && isActiveUserAccount()
+            && incoming().userId == request.auth.uid
+            && (!('isDemo' in incoming()) || incoming().isDemo == false)
+            && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
+          ) || (
+            isAdmin()
+            && incoming().isDemo == true
+            && incoming().dataType == 'DEMO'
+          )
+        );
 
       allow update: if isValidId(userId)
         && isValidAthleteProfile(incoming())
@@ -389,6 +474,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             isOwner(userId)
+            && isActiveUserAccount()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'age', 'area', 'preferredSport', 'experienceLevel',
               'skillLevel', 'trainingGoals', 'monthlyBudget', 'preferredTimings',
@@ -399,33 +485,99 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && (
+        isAdmin() || (isOwner(userId) && isActiveUserAccount())
+      );
+    }
+
+    match /sharedAthleteProfiles/{userId} {
+      allow get: if isValidId(userId) && (
+        isOwner(userId) ||
+        isAdmin() ||
+        ((resource == null || existing().sharedWithCoaches == true) && isVerifiedPartnerAccount())
+      );
+
+      allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(userId)
+        && isValidSharedAthleteProfile(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && isActiveUserAccount()
+            && incoming().userId == request.auth.uid
+            && (!('isDemo' in incoming()) || incoming().isDemo == false)
+            && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
+          ) || (
+            isAdmin()
+            && incoming().isDemo == true
+            && incoming().dataType == 'DEMO'
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isValidSharedAthleteProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && isActiveUserAccount()
+            && (!('isDemo' in incoming()) || incoming().isDemo == false)
+            && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'age', 'area', 'preferredSport', 'experienceLevel',
+              'skillLevel', 'trainingGoals', 'preferredTimings',
+              'previousAchievements', 'photoUrl', 'performanceVideoUrl',
+              'isUnder18', 'sharedWithCoaches', 'profileCompletion', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && (
+        isAdmin() || (isOwner(userId) && isActiveUserAccount())
+      );
     }
 
     match /coachesAndAcademies/{listingId} {
       allow get: if isValidId(listingId) && (
-        existing().verificationStatus in ['verified', 'sample_demo'] ||
+        existing().verificationStatus in ['verified', 'pending', 'sample_demo'] ||
         (isVerifiedUser() && existing().ownerId == request.auth.uid) ||
         isAdmin()
       );
 
-      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
+      allow list: if existing().verificationStatus in ['verified', 'pending', 'sample_demo']
         || (isVerifiedUser() && existing().ownerId == request.auth.uid)
         || isBootstrappedAdminEmail();
 
       allow create: if isValidId(listingId)
         && isVerifiedUser()
         && isValidCoachOrAcademy(incoming())
-        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
           (
-            incoming().verificationStatus == 'pending'
-            && incoming().isFeatured == false
-            && incoming().isSampleDemo == false
-            && incoming().subscriptionTier == 'free'
+            isAdmin()
+            && incoming().isDemo == true
+            && incoming().dataType == 'DEMO'
+            && incoming().isSampleDemo == true
+            && incoming().verificationStatus == 'sample_demo'
+          ) || (
+            incoming().ownerId == request.auth.uid
+            && (!('isDemo' in incoming()) || incoming().isDemo == false)
+            && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
+            && (
+              isAdmin() ||
+              (
+                isActiveUserAccount()
+                && incoming().verificationStatus == 'pending'
+                && incoming().isFeatured == false
+                && incoming().isSampleDemo == false
+                && incoming().subscriptionTier == 'free'
+              )
+            )
           )
         );
 
@@ -435,15 +587,18 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && (!('isDemo' in incoming()) || incoming().isDemo == false || incoming().verificationStatus == 'sample_demo')
         && (
           isAdmin() ||
           (
             existing().ownerId == request.auth.uid
+            && isActiveUserAccount()
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().isFeatured == existing().isFeatured
             && incoming().isSampleDemo == existing().isSampleDemo
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'listingType', 'name', 'sport', 'area', 'address', 'experienceYears',
+              'experienceLevelsServed', 'ageGroups', 'coachingCategory', 'specialisations',
               'skillLevelsServed', 'qualifications', 'programmes', 'monthlyFee',
               'timings', 'contactPhone', 'contactEmail', 'photoUrl', 'description',
               'updatedAt'
@@ -452,30 +607,42 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(listingId) && (
-        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid && isActiveUserAccount())
       );
     }
 
     match /facilities/{facilityId} {
       allow get: if isValidId(facilityId) && (
-        existing().verificationStatus in ['verified', 'sample_demo'] ||
+        existing().verificationStatus in ['verified', 'pending', 'sample_demo'] ||
         (isVerifiedUser() && existing().ownerId == request.auth.uid) ||
         isAdmin()
       );
 
-      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
+      allow list: if existing().verificationStatus in ['verified', 'pending', 'sample_demo']
         || (isVerifiedUser() && existing().ownerId == request.auth.uid)
         || isBootstrappedAdminEmail();
 
       allow create: if isValidId(facilityId)
         && isVerifiedUser()
         && isValidFacility(incoming())
-        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
-          (incoming().verificationStatus == 'pending' && incoming().isSampleDemo == false)
+          (
+            isAdmin()
+            && incoming().isDemo == true
+            && incoming().dataType == 'DEMO'
+            && incoming().isSampleDemo == true
+            && incoming().verificationStatus == 'sample_demo'
+          ) || (
+            incoming().ownerId == request.auth.uid
+            && (!('isDemo' in incoming()) || incoming().isDemo == false)
+            && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
+            && (
+              isAdmin() ||
+              (isActiveUserAccount() && incoming().verificationStatus == 'pending' && incoming().isSampleDemo == false)
+            )
+          )
         );
 
       allow update: if isValidId(facilityId)
@@ -484,10 +651,12 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && (!('isDemo' in incoming()) || incoming().isDemo == false || incoming().verificationStatus == 'sample_demo')
         && (
           isAdmin() ||
           (
             existing().ownerId == request.auth.uid
+            && isActiveUserAccount()
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().isSampleDemo == existing().isSampleDemo
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -499,30 +668,42 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(facilityId) && (
-        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid && isActiveUserAccount())
       );
     }
 
     match /opportunities/{opportunityId} {
       allow get: if isValidId(opportunityId) && (
-        existing().verificationStatus in ['verified', 'sample_demo'] ||
+        existing().verificationStatus in ['verified', 'pending', 'sample_demo'] ||
         (isVerifiedUser() && existing().createdBy == request.auth.uid) ||
         isAdmin()
       );
 
-      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
+      allow list: if existing().verificationStatus in ['verified', 'pending', 'sample_demo']
         || (isVerifiedUser() && existing().createdBy == request.auth.uid)
         || isBootstrappedAdminEmail();
 
       allow create: if isValidId(opportunityId)
         && isVerifiedUser()
         && isValidOpportunity(incoming())
-        && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
-          (incoming().verificationStatus == 'pending' && incoming().isSampleDemo == false)
+          (
+            isAdmin()
+            && incoming().isDemo == true
+            && incoming().dataType == 'DEMO'
+            && incoming().isSampleDemo == true
+            && incoming().verificationStatus == 'sample_demo'
+          ) || (
+            incoming().createdBy == request.auth.uid
+            && (!('isDemo' in incoming()) || incoming().isDemo == false)
+            && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
+            && (
+              isAdmin() ||
+              (isActiveUserAccount() && incoming().verificationStatus == 'pending' && incoming().isSampleDemo == false)
+            )
+          )
         );
 
       allow update: if isValidId(opportunityId)
@@ -531,10 +712,12 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && (!('isDemo' in incoming()) || incoming().isDemo == false || incoming().verificationStatus == 'sample_demo')
         && (
           isAdmin() ||
           (
             existing().createdBy == request.auth.uid
+            && isActiveUserAccount()
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().isSampleDemo == existing().isSampleDemo
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -546,7 +729,7 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(opportunityId) && (
-        isAdmin() || (isVerifiedUser() && existing().createdBy == request.auth.uid)
+        isAdmin() || (isVerifiedUser() && existing().createdBy == request.auth.uid && isActiveUserAccount())
       );
     }
 
@@ -564,7 +747,8 @@ service cloud.firestore {
         && incoming().athleteId == request.auth.uid
         && incoming().status in ['saved', 'applied']
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isActiveUserAccount());
 
       allow update: if isValidId(applicationId)
         && isVerifiedUser()
@@ -577,6 +761,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().athleteId == request.auth.uid
+            && isActiveUserAccount()
             && existing().status != 'withdrawn'
             && incoming().status in ['saved', 'applied', 'withdrawn']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
@@ -584,7 +769,7 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(applicationId) && (
-        isAdmin() || (isVerifiedUser() && existing().athleteId == request.auth.uid)
+        isAdmin() || (isVerifiedUser() && existing().athleteId == request.auth.uid && isActiveUserAccount())
       );
     }
 
@@ -612,7 +797,8 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && !('coachReply' in incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isActiveUserAccount());
 
       allow update: if isValidId(enquiryId)
         && isVerifiedUser()
@@ -626,11 +812,13 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().targetOwnerId == request.auth.uid
+            && isActiveUserAccount()
             && existing().status != 'archived'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'coachReply', 'updatedAt'])
           ) ||
           (
             existing().athleteId == request.auth.uid
+            && isActiveUserAccount()
             && incoming().status == 'archived'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
@@ -652,7 +840,8 @@ service cloud.firestore {
         && incoming().status == 'open'
         && !('adminNotes' in incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isActiveUserAccount());
 
       allow update: if isValidId(reportId)
         && isAdmin()
@@ -677,7 +866,8 @@ service cloud.firestore {
         && incoming().ownerId == request.auth.uid
         && incoming().billingStatus in ['inactive_preview', 'waitlist']
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isActiveUserAccount());
 
       allow update: if isValidId(subscriptionId)
         && isVerifiedUser()
@@ -690,12 +880,23 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().ownerId == request.auth.uid
+            && isActiveUserAccount()
             && incoming().billingStatus in ['inactive_preview', 'waitlist']
             && incoming().diff(existing()).affectedKeys().hasOnly(['planId', 'billingStatus', 'monthlyPriceInr', 'updatedAt'])
           )
         );
 
       allow delete: if isValidId(subscriptionId) && isAdmin();
+    }
+
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'demoMode' || isAdmin());
+      allow list: if isBootstrappedAdminEmail();
+      allow create, update: if isValidId(settingId)
+        && isAdmin()
+        && isValidPlatformSetting(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
     }
   }
 }

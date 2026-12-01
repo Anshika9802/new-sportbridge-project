@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { AppRoute } from '../types/sportbridge';
 
@@ -17,7 +17,7 @@ const NAV_LINKS: Array<{ route: AppRoute; label: string }> = [
 ];
 
 export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
-  const { firebaseUser, isEmailVerified } = useAuth();
+  const { firebaseUser, isAdmin, isSuspended, isEmailVerified } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleNav = (route: AppRoute) => {
@@ -64,10 +64,33 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => handleNav(isAuthenticated ? 'dashboard' : 'auth')}
-            className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-sm font-semibold rounded-lg bg-[#0B162C] text-white hover:bg-[#132240] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00E676]"
+            onClick={() =>
+              handleNav(
+                isAuthenticated
+                  ? isSuspended
+                    ? 'auth'
+                    : isEmailVerified && isAdmin
+                      ? 'admin'
+                      : 'dashboard'
+                  : 'auth'
+              )
+            }
+            className="hidden sm:inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-[#0B162C] text-white hover:bg-[#132240] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00E676]"
           >
-            {isAuthenticated ? (isEmailVerified ? 'Dashboard' : 'Verify Account') : 'Login / Sign Up'}
+            {isAuthenticated && isEmailVerified && isAdmin && (
+              <ShieldCheck className="w-4 h-4 text-[#00E676]" />
+            )}
+            <span>
+              {isAuthenticated
+                ? isEmailVerified
+                  ? isSuspended
+                    ? 'Account Suspended'
+                    : isAdmin
+                      ? 'Admin Dashboard'
+                      : 'Dashboard'
+                  : 'Verify Account'
+                : 'Login / Sign Up'}
+            </span>
           </button>
 
           <button
@@ -111,10 +134,26 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           <div className="pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => handleNav(isAuthenticated ? 'dashboard' : 'auth')}
+              onClick={() =>
+                handleNav(
+                  isAuthenticated
+                    ? isSuspended
+                      ? 'auth'
+                      : isEmailVerified && isAdmin
+                        ? 'admin'
+                        : 'dashboard'
+                    : 'auth'
+                )
+              }
               className="w-full py-2.5 px-4 bg-[#0B162C] text-white text-sm font-semibold rounded-lg"
             >
-              {isAuthenticated ? 'Open Dashboard' : 'Login / Sign Up'}
+              {isAuthenticated
+                ? isSuspended
+                  ? 'Account Suspended'
+                  : isEmailVerified && isAdmin
+                    ? 'Open Admin Dashboard'
+                    : 'Open Dashboard'
+                : 'Login / Sign Up'}
             </button>
           </div>
         </div>

@@ -1,17 +1,36 @@
-import { ArrowRight, CheckCircle2, Compass, MapPin, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Compass,
+  Database,
+  Loader2,
+  MapPin,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  UserPlus,
+  Wallet,
+} from 'lucide-react';
+import { ListingMedia } from '../components/ListingMedia';
+import { VerificationBadge } from '../components/VerificationBadge';
 import {
   ATHLETICS_SPRINT_IMAGE,
   FOOTBALL_COACHING_IMAGE,
   HERO_IMAGE,
 } from '../data/demoCatalog';
-import { ListingMedia } from '../components/ListingMedia';
 import type { AppRoute, CoachOrAcademy, Facility, Opportunity } from '../types/sportbridge';
 
 interface HomePageProps {
   coaches: CoachOrAcademy[];
   facilities: Facility[];
   opportunities: Opportunity[];
-  hasLiveDatabaseData: boolean;
+  loadingCatalog: boolean;
+  catalogError: string;
+  samplePreviewMode: boolean;
+  onEnableSamplePreview?: () => void;
+  onRetryCatalog: () => void;
   onNavigate: (route: AppRoute) => void;
   onSelectSportQuickFilter: (route: AppRoute, sport: 'Football' | 'Athletics') => void;
 }
@@ -21,33 +40,96 @@ const HOW_IT_WORKS = [
     step: '01.',
     title: 'Create Your Athlete Profile',
     description:
-      'Set your Ahmedabad neighbourhood, sport (Football or Athletics), skill level, monthly budget, and preferred training timings.',
+      'Set your Ahmedabad neighbourhood, sport (Football or Athletics), age, experience level, monthly budget, and training timings.',
+    icon: UserPlus,
+    actionLabel: 'Create Profile',
+    route: 'auth' as AppRoute,
   },
   {
     step: '02.',
-    title: 'Discover Suitable Opportunities',
+    title: 'Discover Coaching and Facilities',
     description:
-      'Filter transparent coaching fees, running tracks, football turfs, and upcoming trials—or run Gemini AI matching against your profile.',
+      'Compare affordable coaches, academies, football grounds, turfs, running tracks, and training centres across Ahmedabad.',
+    icon: Compass,
+    actionLabel: 'Browse Coaching',
+    route: 'coaching' as AppRoute,
   },
   {
     step: '03.',
-    title: 'Connect With Coaches & Academies',
+    title: 'Find Competitions, Trials & Scholarships',
     description:
-      'Send structured training enquiries directly to verified coaches, academies, and facility managers without middlemen.',
+      'Explore upcoming tournaments, selection trials, training camps, and scholarships with verified dates and entry requirements.',
+    icon: Trophy,
+    actionLabel: 'Explore Opportunities',
+    route: 'opportunities' as AppRoute,
   },
   {
     step: '04.',
-    title: 'Develop Your Sporting Career',
+    title: 'Get Personalised Recommendations',
     description:
-      'Track tournament applications, save trial deadlines, and progress from local grassroots batches to district and state competitions.',
+      'Match your goals, budget, location, and timings against real platform database records with transparent AI reasoning.',
+    icon: Sparkles,
+    actionLabel: 'Open AI Matcher',
+    route: 'ai-match' as AppRoute,
   },
 ];
+
+function EmptyDatabaseCard({
+  title,
+  description,
+  ctaLabel,
+  onCta,
+  samplePreviewMode,
+  onEnableSamplePreview,
+}: {
+  title: string;
+  description: string;
+  ctaLabel: string;
+  onCta: () => void;
+  samplePreviewMode: boolean;
+  onEnableSamplePreview?: () => void;
+}) {
+  return (
+    <div className="mt-8 bg-white border border-slate-200 rounded-xl p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="space-y-2 max-w-2xl">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#047857] uppercase tracking-wider">
+          <Database className="w-4 h-4" />
+          <span>Live Database Connected · Awaiting Real Listings</span>
+        </div>
+        <h3 className="text-lg font-bold text-[#0B162C]">{title}</h3>
+        <p className="text-sm text-slate-600 leading-relaxed">{description}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <button
+          type="button"
+          onClick={onCta}
+          className="px-4 py-2.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
+        >
+          {ctaLabel}
+        </button>
+        {!samplePreviewMode && onEnableSamplePreview && (
+          <button
+            type="button"
+            onClick={onEnableSamplePreview}
+            className="px-4 py-2.5 border border-slate-300 bg-white text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+          >
+            Open Demo Data Management
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function HomePage({
   coaches,
   facilities,
   opportunities,
-  hasLiveDatabaseData,
+  loadingCatalog,
+  catalogError,
+  samplePreviewMode,
+  onEnableSamplePreview,
+  onRetryCatalog,
   onNavigate,
   onSelectSportQuickFilter,
 }: HomePageProps) {
@@ -116,19 +198,19 @@ export function HomePage({
             </div>
           </div>
 
-          {/* Full-width summary strip below the hero split */}
+          {/* Summary Metrics Strip */}
           <div className="mt-10 pt-8 border-t border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-6">
             <div>
               <p className="font-mono-tabular text-2xl font-bold text-white tabular-nums">
-                {coaches.length}
+                {loadingCatalog ? '—' : coaches.length}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Coaches & Academies Indexed {!hasLiveDatabaseData && '(Sample)'}
+                Coaches &amp; Academies {samplePreviewMode ? '(Demo Mode)' : 'in Database'}
               </p>
             </div>
             <div>
               <p className="font-mono-tabular text-2xl font-bold text-white tabular-nums">
-                {facilities.length}
+                {loadingCatalog ? '—' : facilities.length}
               </p>
               <p className="mt-1 text-xs text-slate-400">
                 Ahmedabad Grounds & Tracks
@@ -136,7 +218,7 @@ export function HomePage({
             </div>
             <div>
               <p className="font-mono-tabular text-2xl font-bold text-white tabular-nums">
-                {opportunities.length}
+                {loadingCatalog ? '—' : opportunities.length}
               </p>
               <p className="mt-1 text-xs text-slate-400">
                 Active Trials & Competitions
@@ -153,6 +235,25 @@ export function HomePage({
           </div>
         </div>
       </section>
+
+      {catalogError && (
+        <div className="bg-rose-50 border-b border-rose-200">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-900">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>{catalogError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onRetryCatalog}
+              className="inline-flex items-center gap-1 px-3 py-1 bg-white border border-rose-300 rounded-md font-semibold hover:bg-rose-100 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 2. Sports Categories (Exclusively Football & Athletics) */}
       <section className="py-16 bg-white border-b border-slate-200">
@@ -245,7 +346,7 @@ export function HomePage({
         </div>
       </section>
 
-      {/* 3. How It Works */}
+      {/* A. How SportBridge Works */}
       <section className="py-16 bg-[#F8FAFC] border-b border-slate-200">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
@@ -253,37 +354,58 @@ export function HomePage({
               Athlete Workflow
             </p>
             <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold text-[#0B162C]">
-              How SportBridge AI Works
+              How SportBridge Works
             </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Four structured steps designed to take Ahmedabad Football and Athletics talent from discovery to competition.
+            </p>
           </div>
 
           <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {HOW_IT_WORKS.map((item) => (
-              <div
-                key={item.step}
-                className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between"
-              >
-                <div>
-                  <p className="font-mono-tabular text-sm font-bold text-[#047857]">{item.step}</p>
-                  <h3 className="mt-3 text-lg font-bold text-[#0B162C]">{item.title}</h3>
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">{item.description}</p>
+            {HOW_IT_WORKS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.step}
+                  className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[#0B162C] text-[#00E676]">
+                        <Icon className="w-5 h-5" />
+                      </span>
+                      <span className="font-mono-tabular text-xs font-bold text-slate-400">
+                        {item.step}
+                      </span>
+                    </div>
+                    <h3 className="mt-4 text-lg font-bold text-[#0B162C]">{item.title}</h3>
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">{item.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(item.route)}
+                    className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#047857] hover:text-[#0B162C] cursor-pointer"
+                  >
+                    <span>{item.actionLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* 4. Featured Coaches & Academies */}
+      {/* B. Featured Coaching */}
       <section className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
-                Coaching Directory Preview
+                Coaches & Academies
               </p>
               <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold text-[#0B162C]">
-                Featured Coaches & Academies
+                Featured Coaching
               </h2>
             </div>
             <button
@@ -296,77 +418,86 @@ export function HomePage({
             </button>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {featuredCoaches.map((coach) => (
-              <div
-                key={coach.id}
-                className="border border-slate-200 rounded-xl overflow-hidden bg-white flex flex-col"
-              >
-                <ListingMedia
-                  src={coach.photoUrl}
-                  alt={coach.name}
-                  sport={coach.sport}
-                  title={coach.name}
-                  className="h-44 w-full"
-                />
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                      <span>{coach.sport}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{coach.listingType === 'academy' ? 'Academy' : 'Coach'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          coach.verificationStatus === 'verified'
-                            ? 'text-[#047857] font-semibold'
-                            : 'text-amber-700 font-medium'
-                        }
-                      >
-                        {coach.verificationStatus === 'verified'
-                          ? 'Verified'
-                          : coach.isSampleDemo
-                            ? 'Sample Demo Data'
-                            : 'Pending Review'}
-                      </span>
+          {loadingCatalog ? (
+            <div className="mt-8 flex items-center gap-2 text-sm text-slate-600 py-8">
+              <Loader2 className="w-4 h-4 animate-spin text-[#047857]" />
+              <span>Loading coaches and academies from database...</span>
+            </div>
+          ) : featuredCoaches.length === 0 ? (
+            <EmptyDatabaseCard
+              title="No coaches or academies have been published yet"
+              description="SportBridge AI never displays fabricated coaching profiles. Coaches and academies in Ahmedabad can register now—an Administrator reviews and verifies listings before awarding the Admin Verified badge."
+              ctaLabel="Register Coach / Academy"
+              onCta={() => onNavigate('auth')}
+              samplePreviewMode={samplePreviewMode}
+              onEnableSamplePreview={onEnableSamplePreview}
+            />
+          ) : (
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {featuredCoaches.map((coach) => (
+                <div
+                  key={coach.id}
+                  className="border border-slate-200 rounded-xl overflow-hidden bg-white flex flex-col"
+                >
+                  <ListingMedia
+                    src={coach.photoUrl}
+                    alt={coach.name}
+                    sport={coach.sport}
+                    title={coach.name}
+                    className="h-44 w-full"
+                  />
+                  <div className="p-5 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-500">
+                          {coach.sport} · {coach.listingType === 'academy' ? 'Academy' : 'Coach'}
+                        </span>
+                        <VerificationBadge
+                          status={coach.verificationStatus}
+                          isSampleDemo={coach.isSampleDemo}
+                          isDemo={coach.isDemo}
+                          dataType={coach.dataType}
+                          compact
+                        />
+                      </div>
+                      <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{coach.name}</h3>
+                      <p className="mt-1 text-xs text-slate-600 flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{coach.area}, Ahmedabad</span>
+                      </p>
+                      <p className="mt-2 text-sm text-slate-600 line-clamp-2">{coach.description}</p>
                     </div>
-                    <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{coach.name}</h3>
-                    <p className="mt-1 text-xs text-slate-600 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span>{coach.area}, Ahmedabad</span>
-                    </p>
-                    <p className="mt-2 text-sm text-slate-600 line-clamp-2">{coach.description}</p>
-                  </div>
 
-                  <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-sm">
-                    <span className="font-mono-tabular font-bold text-[#0B162C] tabular-nums">
-                      ₹{coach.monthlyFee.toLocaleString('en-IN')}/mo
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('coaching')}
-                      className="text-xs font-semibold text-[#0B162C] hover:text-[#047857] cursor-pointer"
-                    >
-                      View Details
-                    </button>
+                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-sm">
+                      <span className="font-mono-tabular font-bold text-[#0B162C] tabular-nums">
+                        ₹{coach.monthlyFee.toLocaleString('en-IN')}/mo
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('coaching')}
+                        className="text-xs font-semibold text-[#0B162C] hover:text-[#047857] cursor-pointer"
+                      >
+                        View Details
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 5. Nearby Sports Facilities */}
+      {/* C. Featured Facilities */}
       <section className="py-16 bg-[#F8FAFC] border-b border-slate-200">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
-                Grounds & Synthetic Tracks
+                Football Grounds, Training Centres & Running Tracks
               </p>
               <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold text-[#0B162C]">
-                Sports Facilities in Ahmedabad
+                Featured Facilities
               </h2>
             </div>
             <button
@@ -379,68 +510,81 @@ export function HomePage({
             </button>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {nearbyFacilities.map((fac) => (
-              <div
-                key={fac.id}
-                className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col"
-              >
-                <ListingMedia
-                  src={fac.photoUrl}
-                  alt={fac.name}
-                  sport={fac.sport}
-                  title={fac.name}
-                  className="h-44 w-full"
-                />
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                      <span>{fac.facilityType}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{fac.area}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          fac.verificationStatus === 'verified'
-                            ? 'text-[#047857] font-semibold'
-                            : 'text-amber-700 font-medium'
-                        }
-                      >
-                        {fac.verificationStatus === 'verified' ? 'Verified' : 'Sample Demo Data'}
-                      </span>
+          {loadingCatalog ? (
+            <div className="mt-8 flex items-center gap-2 text-sm text-slate-600 py-8">
+              <Loader2 className="w-4 h-4 animate-spin text-[#047857]" />
+              <span>Loading sports facilities from database...</span>
+            </div>
+          ) : nearbyFacilities.length === 0 ? (
+            <EmptyDatabaseCard
+              title="No Ahmedabad grounds or tracks listed in the database yet"
+              description="Once facility owners register football grounds, floodlit turfs, running tracks, or athletics training centres, they appear here with clear Admin Verification status."
+              ctaLabel="List a Sports Facility"
+              onCta={() => onNavigate('auth')}
+              samplePreviewMode={samplePreviewMode}
+              onEnableSamplePreview={onEnableSamplePreview}
+            />
+          ) : (
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {nearbyFacilities.map((fac) => (
+                <div
+                  key={fac.id}
+                  className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col"
+                >
+                  <ListingMedia
+                    src={fac.photoUrl}
+                    alt={fac.name}
+                    sport={fac.sport}
+                    title={fac.name}
+                    className="h-44 w-full"
+                  />
+                  <div className="p-5 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-500">
+                          {fac.facilityType} · {fac.area}
+                        </span>
+                        <VerificationBadge
+                          status={fac.verificationStatus}
+                          isSampleDemo={fac.isSampleDemo}
+                          isDemo={fac.isDemo}
+                          dataType={fac.dataType}
+                          compact
+                        />
+                      </div>
+                      <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{fac.name}</h3>
+                      <p className="mt-2 text-xs text-slate-600">{fac.timings}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {fac.amenities.slice(0, 3).join(' · ')}
+                      </p>
                     </div>
-                    <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{fac.name}</h3>
-                    <p className="mt-2 text-xs text-slate-600">{fac.timings}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {fac.amenities.slice(0, 3).join(' · ')}
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-sm">
-                    <span className="font-mono-tabular font-semibold text-[#0B162C] text-xs">
-                      {fac.pricingLabel}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('facilities')}
-                      className="text-xs font-semibold text-[#0B162C] hover:text-[#047857] cursor-pointer"
-                    >
-                      Inspect Venue
-                    </button>
+                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-sm">
+                      <span className="font-mono-tabular font-semibold text-[#0B162C] text-xs">
+                        {fac.pricingLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('facilities')}
+                        className="text-xs font-semibold text-[#0B162C] hover:text-[#047857] cursor-pointer"
+                      >
+                        Inspect Venue
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 6. Upcoming Competitions & Trials */}
+      {/* D. Upcoming Opportunities */}
       <section className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
-                Trials, Competitions & Scholarships
+                Competitions, Trials, Camps & Scholarships
               </p>
               <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold text-[#0B162C]">
                 Upcoming Opportunities
@@ -456,74 +600,87 @@ export function HomePage({
             </button>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {upcomingOpportunities.map((opp) => (
-              <div
-                key={opp.id}
-                className="border border-slate-200 rounded-xl p-6 bg-white flex flex-col justify-between"
-              >
-                <div>
-                  <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                    <span>{opp.sport}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{opp.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={
-                        opp.verificationStatus === 'verified'
-                          ? 'text-[#047857] font-semibold'
-                          : 'text-amber-700 font-medium'
-                      }
-                    >
-                      {opp.verificationStatus === 'verified' ? 'Verified' : 'Sample Demo Data'}
-                    </span>
+          {loadingCatalog ? (
+            <div className="mt-8 flex items-center gap-2 text-sm text-slate-600 py-8">
+              <Loader2 className="w-4 h-4 animate-spin text-[#047857]" />
+              <span>Loading upcoming trials and scholarships from database...</span>
+            </div>
+          ) : upcomingOpportunities.length === 0 ? (
+            <EmptyDatabaseCard
+              title="No upcoming trials, camps, or scholarships currently indexed"
+              description="We never generate fictional tournaments or scholarships. Verified organisers and clubs in Ahmedabad can submit real events from their partner workspace."
+              ctaLabel="Post an Opportunity"
+              onCta={() => onNavigate('auth')}
+              samplePreviewMode={samplePreviewMode}
+              onEnableSamplePreview={onEnableSamplePreview}
+            />
+          ) : (
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {upcomingOpportunities.map((opp) => (
+                <div
+                  key={opp.id}
+                  className="border border-slate-200 rounded-xl p-6 bg-white flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        {opp.sport} · {opp.category}
+                      </span>
+                      <VerificationBadge
+                        status={opp.verificationStatus}
+                        isSampleDemo={opp.isSampleDemo}
+                        isDemo={opp.isDemo}
+                        dataType={opp.dataType}
+                        compact
+                      />
+                    </div>
+                    <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{opp.eventName}</h3>
+                    <p className="mt-1 text-xs text-slate-600">{opp.organiser}</p>
+                    <div className="mt-4 space-y-1.5 text-xs text-slate-600">
+                      <p>
+                        <span className="font-semibold text-[#0B162C]">Venue:</span> {opp.venue}
+                      </p>
+                      <p className="tabular-nums">
+                        <span className="font-semibold text-[#0B162C]">Event Date:</span> {opp.eventDate}
+                      </p>
+                      <p className="tabular-nums">
+                        <span className="font-semibold text-[#0B162C]">Deadline:</span> {opp.registrationDeadline}
+                      </p>
+                    </div>
                   </div>
-                  <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{opp.eventName}</h3>
-                  <p className="mt-1 text-xs text-slate-600">{opp.organiser}</p>
-                  <div className="mt-4 space-y-1.5 text-xs text-slate-600">
-                    <p>
-                      <span className="font-semibold text-[#0B162C]">Venue:</span> {opp.venue}
-                    </p>
-                    <p className="tabular-nums">
-                      <span className="font-semibold text-[#0B162C]">Event Date:</span> {opp.eventDate}
-                    </p>
-                    <p className="tabular-nums">
-                      <span className="font-semibold text-[#0B162C]">Deadline:</span> {opp.registrationDeadline}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <span className="font-mono-tabular text-xs font-bold text-[#047857]">
-                    {opp.fees}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('opportunities')}
-                    className="px-3.5 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
-                  >
-                    View & Apply
-                  </button>
+                  <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
+                    <span className="font-mono-tabular text-xs font-bold text-[#047857]">
+                      {opp.fees}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('opportunities')}
+                      className="px-3.5 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
+                    >
+                      View & Apply
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 7. Why SportBridge AI? */}
+      {/* E. Why SportBridge AI? */}
       <section className="py-16 bg-[#F8FAFC] border-b border-slate-200">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5">
               <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
-                Why SportBridge AI
+                Why SportBridge AI?
               </p>
               <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-[#0B162C]">
-                Built to Remove Information Barriers in Grassroots Sport
+                Built to Make Grassroots Sports Pathways Transparent & Accessible
               </h2>
               <p className="mt-4 text-sm text-slate-600 leading-relaxed">
-                Thousands of talented Football and Athletics players in Ahmedabad miss trials or pay unaffordable fees simply because reliable local data is scattered across word-of-mouth groups.
+                Aspiring Football and Athletics talent in Ahmedabad shouldn’t miss selection trials or overpay for coaching because local information is fragmented. SportBridge AI unifies discovery, verification, and personalised recommendations in one platform.
               </p>
               <button
                 type="button"
@@ -531,37 +688,37 @@ export function HomePage({
                 className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-[#00E676]" />
-                <span>Try AI Recommendation Engine</span>
+                <span>Try AI Matcher</span>
               </button>
             </div>
 
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <Compass className="w-5 h-5 text-[#047857]" />
-                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Budget-First Discovery</h3>
+                <Wallet className="w-5 h-5 text-[#047857]" />
+                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Affordability</h3>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Transparent monthly coaching fees, municipal track passes, and scholarship camps with zero hidden costs.
+                  Filter by exact monthly budget, compare transparent coaching fees, find municipal track passes, and unlock free scholarship trials.
                 </p>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <Sparkles className="w-5 h-5 text-[#047857]" />
-                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Database-Grounded Gemini AI</h3>
+                <MapPin className="w-5 h-5 text-[#047857]" />
+                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Accessibility</h3>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Matches your age, budget, area, and timing strictly against real platform records—never invented academies.
+                  Search Football grounds and Athletics tracks across Navrangpura, Bopal, SG Highway, Sabarmati, Maninagar, and Chandkheda by distance and timings.
                 </p>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl p-5">
                 <ShieldCheck className="w-5 h-5 text-[#047857]" />
-                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Verified & Minor-Safe</h3>
+                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Athlete Discovery & Trust</h3>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Admin verification workflow for academies plus mandatory parental consent and privacy controls for athletes under 18.
+                  Centralises trials, camps, and tournaments with clear Admin Verified vs Unverified badges and strict safeguarding for under-18 athletes.
                 </p>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <Trophy className="w-5 h-5 text-[#047857]" />
-                <h3 className="mt-3 text-base font-bold text-[#0B162C]">End-to-End Trial Tracking</h3>
+                <Sparkles className="w-5 h-5 text-[#047857]" />
+                <h3 className="mt-3 text-base font-bold text-[#0B162C]">Personalised Recommendations</h3>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Bookmark selection trials, submit applications, and track status from one athlete dashboard.
+                  Matches your sport, age, location, experience, skill level, goals, budget, and preferred timings strictly against real database records.
                 </p>
               </div>
             </div>
@@ -569,7 +726,7 @@ export function HomePage({
         </div>
       </section>
 
-      {/* 8. Call-to-Action Section */}
+      {/* Call-to-Action Section */}
       <section className="py-16 bg-white">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-[#0B162C] rounded-2xl p-8 sm:p-12 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
@@ -578,7 +735,7 @@ export function HomePage({
                 Ready to Train, Compete, or Coach in Ahmedabad?
               </h2>
               <p className="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed">
-                Athletes join free forever. Football coaches, athletics academies, and facility managers can register their programmes for verification today.
+                Athletes join free forever. Football coaches, athletics academies, and facility managers can register their programmes for administrator verification today.
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
@@ -591,7 +748,7 @@ export function HomePage({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#00E676]" />
-                  Gemini AI Matchmaking
+                  Database-Grounded AI Matching
                 </span>
               </div>
             </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, ShieldAlert, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import {
   saveAthleteProfile,
   withdrawApplication,
@@ -22,6 +23,8 @@ import {
   type SkillLevel,
   type SportType,
 } from '../types/sportbridge';
+import { formatFirebaseAuthError } from '../utils/authHelpers';
+import { validateAthleteProfileInput } from '../utils/profileHelpers';
 
 interface AthleteDashboardPageProps {
   coaches: CoachOrAcademy[];
@@ -41,6 +44,7 @@ export function AthleteDashboardPage({
   onNavigate,
 }: AthleteDashboardPageProps) {
   const { firebaseUser, userAccount, athleteProfile, refreshUserProfile } = useAuth();
+  const { showToast } = useToast();
 
   const [fullName, setFullName] = useState(
     athleteProfile?.fullName || userAccount?.displayName || firebaseUser?.displayName || ''
@@ -82,6 +86,7 @@ export function AthleteDashboardPage({
   );
 
   const [saving, setSaving] = useState(false);
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
 
@@ -132,10 +137,32 @@ export function AthleteDashboardPage({
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
-    if (isUnder18 && (!parentalConsent || !guardianName.trim() || !guardianContact.trim())) {
-      setSaveError(
-        'Athletes under 18 require parental/guardian consent along with guardian name and contact details.'
-      );
+
+    const payload = {
+      fullName: fullName.trim(),
+      age: Number.isFinite(age) ? Math.round(age) : 0,
+      city: 'Ahmedabad' as const,
+      area,
+      preferredSport,
+      experienceLevel,
+      skillLevel,
+      trainingGoals: trainingGoals.trim() || 'Build fundamentals and prepare for local trials.',
+      monthlyBudget: Number.isFinite(monthlyBudget) ? Math.round(monthlyBudget) : -1,
+      preferredTimings,
+      previousAchievements: previousAchievements.trim(),
+      photoUrl: photoUrl.trim(),
+      performanceVideoUrl: performanceVideoUrl.trim(),
+      isUnder18,
+      parentalConsent: isUnder18 ? parentalConsent : true,
+      guardianName: isUnder18 ? guardianName.trim() : '',
+      guardianContact: isUnder18 ? guardianContact.trim() : '',
+      privacyMode,
+    };
+
+    const validationError = validateAthleteProfileInput(payload);
+    if (validationError) {
+      setSaveError(validationError);
+      showToast('error', validationError);
       return;
     }
 
@@ -143,32 +170,32 @@ export function AthleteDashboardPage({
     setSaveError('');
     setSaveMessage('');
     try {
-      await saveAthleteProfile(firebaseUser.uid, {
-        fullName: fullName.trim(),
-        age,
-        city: 'Ahmedabad',
-        area,
-        preferredSport,
-        experienceLevel,
-        skillLevel,
-        trainingGoals: trainingGoals.trim() || 'Build fundamentals and prepare for local trials.',
-        monthlyBudget,
-        preferredTimings,
-        previousAchievements: previousAchievements.trim(),
-        photoUrl: photoUrl.trim(),
-        performanceVideoUrl: performanceVideoUrl.trim(),
-        isUnder18,
-        parentalConsent: isUnder18 ? parentalConsent : true,
-        guardianName: guardianName.trim(),
-        guardianContact: guardianContact.trim(),
-        privacyMode,
-      });
+      await saveAthleteProfile(firebaseUser.uid, payload);
       await refreshUserProfile();
-      setSaveMessage('Athlete profile saved to Cloud Firestore.');
+      const visibilityLabel =
+        privacyMode === 'coaches_academies'
+          ? 'Profile saved and sports card shared with coaches/academies you enquire with.'
+          : 'Profile saved and set to Strictly Private (hidden from coach discovery).';
+      setSaveMessage(visibilityLabel);
+      showToast('success', 'Athlete profile updated.');
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Unable to save athlete profile.');
+      const msg = formatFirebaseAuthError(err).message;
+      setSaveError(msg);
+      showToast('error', msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleWithdraw = async (appId: string, title: string) => {
+    setWithdrawingId(appId);
+    try {
+      await withdrawApplication(appId);
+      showToast('info', `Withdrawn application for "${title}".`);
+    } catch (err) {
+      showToast('error', formatFirebaseAuthError(err).message);
+    } finally {
+      setWithdrawingId(null);
     }
   };
 
@@ -188,7 +215,7 @@ export function AthleteDashboardPage({
             />
           </div>
           <p className="mt-2 text-xs text-slate-600">
-            Complete your Ahmedabad neighbourhood, training goals, and budget for accurate Gemini AI matching.
+            Complete your Ahmedabad neighbourhood, training goals, and budget for accurate AI matching.
           </p>
         </div>
 
@@ -198,7 +225,7 @@ export function AthleteDashboardPage({
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] cursor-pointer whitespace-nowrap shrink-0"
         >
           <Sparkles className="w-4 h-4 text-[#00E676]" />
-          <span>Run Gemini AI Match</span>
+          <span>Run AI Matcher</span>
         </button>
       </div>
 
@@ -233,8 +260,11 @@ export function AthleteDashboardPage({
                 required
                 min={6}
                 max={75}
-                value={age}
-                onChange={(e) => setAge(Number(e.target.value))}
+                value={age || ''}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  setAge(Number.isNaN(parsed) ? 0 : parsed);
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
               />
             </div>
@@ -282,7 +312,10 @@ export function AthleteDashboardPage({
                 min={0}
                 max={100000}
                 value={monthlyBudget}
-                onChange={(e) => setMonthlyBudget(Number(e.target.value))}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  setMonthlyBudget(Number.isNaN(parsed) ? 0 : parsed);
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
               />
             </div>
@@ -398,7 +431,7 @@ export function AthleteDashboardPage({
 
           {/* Privacy Controls & Under-18 Parental Consent */}
           <div className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <span className="text-xs font-bold text-[#0B162C]">Privacy & Safeguarding</span>
               <select
                 value={privacyMode}
@@ -413,18 +446,38 @@ export function AthleteDashboardPage({
               </select>
             </div>
 
+            <div className="flex items-start gap-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2">
+              {privacyMode === 'coaches_academies' ? (
+                <>
+                  <Eye className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />
+                  <span>
+                    Verified coaches and academies you enquire with can view your sport, locality, skill level, goals, achievements, and video link. Budget and guardian details stay private.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                  <span>
+                    Strictly private: coaches only see your enquiry message and never receive your full sports profile card.
+                  </span>
+                </>
+              )}
+            </div>
+
             {isUnder18 && (
               <div className="space-y-3 pt-2 border-t border-slate-200">
                 <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    Under-18 Athlete Protection: Parental or legal guardian consent is mandatory. Guardian contact details remain strictly private to you and verified administrators.
+                    Under-18 Athlete Protection: Parental or legal guardian consent is mandatory (name min 2 chars, contact min 5 chars). Guardian details remain strictly private to you and verified administrators.
                   </span>
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     type="text"
                     required={isUnder18}
+                    minLength={2}
+                    maxLength={120}
                     value={guardianName}
                     onChange={(e) => setGuardianName(e.target.value)}
                     placeholder="Parent / Guardian Full Name"
@@ -433,9 +486,11 @@ export function AthleteDashboardPage({
                   <input
                     type="text"
                     required={isUnder18}
+                    minLength={5}
+                    maxLength={80}
                     value={guardianContact}
                     onChange={(e) => setGuardianContact(e.target.value)}
-                    placeholder="Guardian Phone or Email"
+                    placeholder="Guardian Phone (+91...) or Email"
                     className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   />
                 </div>
@@ -454,7 +509,11 @@ export function AthleteDashboardPage({
             )}
           </div>
 
-          {saveError && <p className="text-xs text-rose-700">{saveError}</p>}
+          {saveError && (
+            <p role="alert" className="text-xs text-rose-700 font-medium">
+              {saveError}
+            </p>
+          )}
           {saveMessage && (
             <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -505,10 +564,11 @@ export function AthleteDashboardPage({
                     {app.status !== 'withdrawn' && (
                       <button
                         type="button"
-                        onClick={() => withdrawApplication(app.id)}
-                        className="text-xs text-rose-700 hover:underline shrink-0 cursor-pointer"
+                        disabled={withdrawingId === app.id}
+                        onClick={() => handleWithdraw(app.id, app.opportunityTitle)}
+                        className="text-xs text-rose-700 hover:underline shrink-0 disabled:opacity-50 cursor-pointer"
                       >
-                        Withdraw
+                        {withdrawingId === app.id ? 'Withdrawing...' : 'Withdraw'}
                       </button>
                     )}
                   </div>
@@ -555,32 +615,44 @@ export function AthleteDashboardPage({
             </h3>
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-500">Coaches & Academies</p>
-              {matchedCoaches.map((c) => (
-                <div key={c.id} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
-                  <span className="font-medium text-[#0B162C] truncate pr-2">{c.name}</span>
-                  <span className="font-mono-tabular font-semibold text-[#047857] shrink-0">
-                    ₹{c.monthlyFee}/mo
-                  </span>
-                </div>
-              ))}
+              {matchedCoaches.length === 0 ? (
+                <p className="text-xs text-slate-500">No coaches indexed for {preferredSport} yet.</p>
+              ) : (
+                matchedCoaches.map((c) => (
+                  <div key={c.id} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
+                    <span className="font-medium text-[#0B162C] truncate pr-2">{c.name}</span>
+                    <span className="font-mono-tabular font-semibold text-[#047857] shrink-0">
+                      ₹{c.monthlyFee}/mo
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-500">Nearby Facilities</p>
-              {nearbyFacilities.map((f) => (
-                <div key={f.id} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
-                  <span className="font-medium text-[#0B162C] truncate pr-2">{f.name}</span>
-                  <span className="text-slate-500 shrink-0">{f.area}</span>
-                </div>
-              ))}
+              {nearbyFacilities.length === 0 ? (
+                <p className="text-xs text-slate-500">No facilities indexed for {preferredSport} yet.</p>
+              ) : (
+                nearbyFacilities.map((f) => (
+                  <div key={f.id} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
+                    <span className="font-medium text-[#0B162C] truncate pr-2">{f.name}</span>
+                    <span className="text-slate-500 shrink-0">{f.area}</span>
+                  </div>
+                ))
+              )}
             </div>
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-500">Upcoming Competitions</p>
-              {upcomingOpps.map((o) => (
-                <div key={o.id} className="flex items-center justify-between text-xs py-1.5">
-                  <span className="font-medium text-[#0B162C] truncate pr-2">{o.eventName}</span>
-                  <span className="font-mono-tabular text-slate-500 shrink-0">{o.eventDate}</span>
-                </div>
-              ))}
+              {upcomingOpps.length === 0 ? (
+                <p className="text-xs text-slate-500">No upcoming events indexed for {preferredSport} yet.</p>
+              ) : (
+                upcomingOpps.map((o) => (
+                  <div key={o.id} className="flex items-center justify-between text-xs py-1.5">
+                    <span className="font-medium text-[#0B162C] truncate pr-2">{o.eventName}</span>
+                    <span className="font-mono-tabular text-slate-500 shrink-0">{o.eventDate}</span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

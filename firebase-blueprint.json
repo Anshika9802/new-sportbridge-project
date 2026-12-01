@@ -146,6 +146,13 @@
         "profileCompletion": {
           "type": "integer"
         },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "dataType": {
+          "type": "string",
+          "enum": ["LIVE", "DEMO"]
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -172,6 +179,104 @@
         "privacyMode",
         "profileCompletion",
         "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedAthleteProfile": {
+      "title": "SharedAthleteProfile",
+      "description": "Non-PII athlete sports development card synced only when privacyMode is coaches_academies.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "age": {
+          "type": "integer"
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Ahmedabad"]
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "preferredSport": {
+          "type": "string",
+          "enum": ["Football", "Athletics"]
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["Beginner", "Intermediate", "Competitive", "State/National"]
+        },
+        "skillLevel": {
+          "type": "string",
+          "enum": ["Developing", "Club Level", "District Level", "Elite"]
+        },
+        "trainingGoals": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "preferredTimings": {
+          "type": "string",
+          "enum": ["Early Morning (5:30–8:00 AM)", "Morning (8:00–11:00 AM)", "Evening (4:30–7:00 PM)", "Late Evening (7:00–9:00 PM)", "Weekends Only"]
+        },
+        "previousAchievements": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "performanceVideoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isUnder18": {
+          "type": "boolean"
+        },
+        "sharedWithCoaches": {
+          "type": "boolean"
+        },
+        "profileCompletion": {
+          "type": "integer"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "dataType": {
+          "type": "string",
+          "enum": ["LIVE", "DEMO"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "age",
+        "city",
+        "area",
+        "preferredSport",
+        "experienceLevel",
+        "skillLevel",
+        "trainingGoals",
+        "preferredTimings",
+        "isUnder18",
+        "sharedWithCoaches",
+        "profileCompletion",
         "updatedAt"
       ]
     },
@@ -213,6 +318,19 @@
         },
         "experienceYears": {
           "type": "integer"
+        },
+        "experienceLevelsServed": {
+          "type": "array"
+        },
+        "ageGroups": {
+          "type": "array"
+        },
+        "coachingCategory": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "specialisations": {
+          "type": "array"
         },
         "skillLevelsServed": {
           "type": "array"
@@ -259,6 +377,13 @@
         },
         "isSampleDemo": {
           "type": "boolean"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "dataType": {
+          "type": "string",
+          "enum": ["LIVE", "DEMO"]
         },
         "createdAt": {
           "type": "string",
@@ -362,6 +487,13 @@
         "isSampleDemo": {
           "type": "boolean"
         },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "dataType": {
+          "type": "string",
+          "enum": ["LIVE", "DEMO"]
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -459,6 +591,13 @@
         },
         "isSampleDemo": {
           "type": "boolean"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "dataType": {
+          "type": "string",
+          "enum": ["LIVE", "DEMO"]
         },
         "createdAt": {
           "type": "string",
@@ -732,6 +871,28 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global platform configuration documents such as Demo Mode toggle.",
+      "type": "object",
+      "properties": {
+        "demoModeEnabled": {
+          "type": "boolean"
+        },
+        "seededCount": {
+          "type": "integer"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["demoModeEnabled", "seededCount", "updatedAt"]
     }
   },
   "firestore": {
@@ -746,6 +907,10 @@
     "/athleteProfiles/{userId}": {
       "schema": { "$ref": "#/entities/AthleteProfile" },
       "description": "Private athlete development profiles keyed by UID."
+    },
+    "/sharedAthleteProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/SharedAthleteProfile" },
+      "description": "Opt-in non-PII athlete development summary readable by verified coaches, academies, and facility partners."
     },
     "/coachesAndAcademies/{listingId}": {
       "schema": { "$ref": "#/entities/CoachOrAcademy" },
@@ -774,6 +939,10 @@
     "/subscriptions/{subscriptionId}": {
       "schema": { "$ref": "#/entities/SubscriptionIntent" },
       "description": "Monetization plan management structures (payment gateway deferred)."
+    },
+    "/platformSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSetting" },
+      "description": "Global platform configuration such as Demo Mode state."
     }
   }
 }

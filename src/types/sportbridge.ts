@@ -4,6 +4,14 @@ export type SportType = 'Football' | 'Athletics';
 export type FacilitySportType = 'Football' | 'Athletics' | 'Both';
 
 export type VerificationStatus = 'pending' | 'verified' | 'rejected' | 'sample_demo';
+export type DataTypeTag = 'LIVE' | 'DEMO';
+
+export interface DemoModeSettings {
+  demoModeEnabled: boolean;
+  seededCount: number;
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
 
 export type ExperienceLevel = 'Beginner' | 'Intermediate' | 'Competitive' | 'State/National';
 export type SkillLevel = 'Developing' | 'Club Level' | 'District Level' | 'Elite';
@@ -67,6 +75,27 @@ export const OPPORTUNITY_CATEGORIES = [
 
 export type OpportunityCategory = (typeof OPPORTUNITY_CATEGORIES)[number];
 
+export const AGE_GROUPS = [
+  'U-12',
+  'U-14',
+  'U-16',
+  'U-18',
+  'U-21',
+  'Senior / Open',
+] as const;
+
+export type AgeGroup = (typeof AGE_GROUPS)[number];
+
+export const COACHING_CATEGORIES = [
+  'Grassroots Academy',
+  'Technical & Tactical',
+  'Sprint & Track Conditioning',
+  '1-on-1 Personal Coaching',
+  'Goalkeeper / Position Specific',
+] as const;
+
+export type CoachingCategory = (typeof COACHING_CATEGORIES)[number];
+
 export const FACILITY_TYPES = [
   'Football Ground',
   'Football Turf',
@@ -88,6 +117,7 @@ export interface UserAccount {
 }
 
 export interface AthleteProfile {
+  id?: string;
   userId: string;
   fullName: string;
   age: number;
@@ -108,7 +138,31 @@ export interface AthleteProfile {
   guardianContact?: string;
   privacyMode: 'coaches_academies' | 'private';
   profileCompletion: number;
+  isDemo?: boolean;
+  dataType?: DataTypeTag;
   createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SharedAthleteProfile {
+  userId: string;
+  fullName: string;
+  age: number;
+  city: 'Ahmedabad';
+  area: string;
+  preferredSport: SportType;
+  experienceLevel: ExperienceLevel;
+  skillLevel: SkillLevel;
+  trainingGoals: string;
+  preferredTimings: PreferredTiming;
+  previousAchievements?: string;
+  photoUrl?: string;
+  performanceVideoUrl?: string;
+  isUnder18: boolean;
+  sharedWithCoaches: true;
+  profileCompletion: number;
+  isDemo?: boolean;
+  dataType?: DataTypeTag;
   updatedAt?: unknown;
 }
 
@@ -122,6 +176,10 @@ export interface CoachOrAcademy {
   area: string;
   address?: string;
   experienceYears: number;
+  experienceLevelsServed?: string[];
+  ageGroups?: string[];
+  coachingCategory?: string;
+  specialisations?: string[];
   skillLevelsServed: string[];
   qualifications: string;
   programmes: string[];
@@ -135,6 +193,8 @@ export interface CoachOrAcademy {
   subscriptionTier: 'free' | 'coach_pro' | 'academy_featured' | 'brand_partner';
   isFeatured: boolean;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: DataTypeTag;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -157,6 +217,8 @@ export interface Facility {
   description: string;
   verificationStatus: VerificationStatus;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: DataTypeTag;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -179,6 +241,8 @@ export interface Opportunity {
   applicationInstructions: string;
   verificationStatus: VerificationStatus;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: DataTypeTag;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -260,5 +324,10 @@ export type AppRoute =
   | 'opportunities'
   | 'ai-match'
   | 'about'
+  | 'faq'
+  | 'contact'
+  | 'privacy'
+  | 'terms'
   | 'auth'
-  | 'dashboard';
+  | 'dashboard'
+  | 'admin';

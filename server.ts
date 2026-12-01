@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -9,7 +10,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const isProduction = process.env.NODE_ENV === 'production';
+const isDevCommand =
+  process.env.NODE_ENV === 'development' ||
+  process.env.npm_lifecycle_event === 'dev' ||
+  process.execArgv.some((arg) => arg.includes('tsx'));
+const isProduction =
+  process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.K_SERVICE) ||
+  process.env.npm_lifecycle_event === 'start' ||
+  !isDevCommand;
 
 function getGenAIClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -42,6 +51,69 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
   throw lastErr;
 }
 
+function isUnavailableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes('503') || msg.includes('UNAVAILABLE');
+}
+
+function extractHttpError(err: unknown, prefix: string): { status: number; error: string } {
+  const message = err instanceof Error ? err.message : 'Unknown error';
+  if (message === 'GEMINI_API_KEY_MISSING') {
+    return {
+      status: 503,
+      error:
+        'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable AI features.',
+    };
+  }
+  if (message.includes('503') || message.includes('UNAVAILABLE')) {
+    return {
+      status: 503,
+      error: `${prefix}: Gemini AI model is temporarily experiencing high demand (503 UNAVAILABLE). Please try again shortly.`,
+    };
+  }
+  if (message.includes('429') || message.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      error: `${prefix}: AI request quota temporarily exceeded (429). Please wait a moment and try again.`,
+    };
+  }
+  return {
+    status: 500,
+    error: `${prefix}: ${message}`,
+  };
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  params: {
+    contents: string;
+    config: NonNullable<Parameters<GoogleGenAI['models']['generateContent']>[0]['config']>;
+  }
+) {
+  try {
+    return await withRetry(() =>
+      ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: params.contents,
+        config: params.config,
+      })
+    );
+  } catch (primaryErr) {
+    if (!isUnavailableError(primaryErr)) {
+      throw primaryErr;
+    }
+    return await withRetry(
+      () =>
+        ai.models.generateContent({
+          model: 'gemini-3.1-flash-lite',
+          contents: params.contents,
+          config: params.config,
+        }),
+      1
+    );
+  }
+}
+
 interface AthleteContext {
   fullName?: string;
   age?: number;
@@ -61,6 +133,10 @@ interface CatalogCoach {
   sport: string;
   area: string;
   experienceYears: number;
+  experienceLevelsServed?: string[];
+  ageGroups?: string[];
+  coachingCategory?: string;
+  specialisations?: string[];
   skillLevelsServed: string[];
   qualifications: string;
   programmes: string[];
@@ -68,6 +144,8 @@ interface CatalogCoach {
   timings: string[];
   verificationStatus: string;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: string;
 }
 
 interface CatalogFacility {
@@ -82,6 +160,8 @@ interface CatalogFacility {
   amenities: string[];
   verificationStatus: string;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: string;
 }
 
 interface CatalogOpportunity {
@@ -98,6 +178,8 @@ interface CatalogOpportunity {
   feeAmount: number;
   verificationStatus: string;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: string;
 }
 
 interface CatalogPayload {
@@ -132,29 +214,53 @@ async function startServer() {
         return;
       }
 
+      const rawAge = typeof body.athlete.age === 'number' ? body.athlete.age : 18;
+      const rawBudget = typeof body.athlete.monthlyBudget === 'number' ? body.athlete.monthlyBudget : 2500;
+      if (Number.isNaN(rawAge) || rawAge < 6 || rawAge > 75) {
+        res.status(400).json({ error: 'Athlete age must be between 6 and 75.' });
+        return;
+      }
+      if (Number.isNaN(rawBudget) || rawBudget < 0) {
+        res.status(400).json({ error: 'Monthly budget cannot be negative.' });
+        return;
+      }
+
+      const coaches = Array.isArray(body.catalog.coachesAndAcademies)
+        ? body.catalog.coachesAndAcademies.slice(0, 60)
+        : [];
+      const facilities = Array.isArray(body.catalog.facilities)
+        ? body.catalog.facilities.slice(0, 60)
+        : [];
+      const opportunities = Array.isArray(body.catalog.opportunities)
+        ? body.catalog.opportunities.slice(0, 60)
+        : [];
+
+      if (coaches.length === 0 && facilities.length === 0 && opportunities.length === 0) {
+        res.json({
+          summary:
+            'No live coaches, academies, facilities, or opportunities are currently available in the SportBridge AI database.',
+          insufficientDataNote:
+            'Because SportBridge AI never invents providers or trials, no recommendations can be generated until listings are added or Sample Preview Mode is enabled.',
+          recommendedCoaches: [],
+          recommendedFacilities: [],
+          recommendedOpportunities: [],
+        });
+        return;
+      }
+
       const ai = getGenAIClient();
 
       const athleteSummary = {
         fullName: sanitizeString(body.athlete.fullName, 80) || 'Athlete',
-        age: typeof body.athlete.age === 'number' ? body.athlete.age : 18,
+        age: Math.round(rawAge),
         area: sanitizeString(body.athlete.area, 60) || 'Ahmedabad',
         preferredSport: sanitizeString(body.athlete.preferredSport, 30) || 'Football',
         experienceLevel: sanitizeString(body.athlete.experienceLevel, 40) || 'Beginner',
         skillLevel: sanitizeString(body.athlete.skillLevel, 40) || 'Developing',
         trainingGoals: sanitizeString(body.athlete.trainingGoals, 400) || 'Improve core skills',
-        monthlyBudget: typeof body.athlete.monthlyBudget === 'number' ? body.athlete.monthlyBudget : 2500,
+        monthlyBudget: Math.round(rawBudget),
         preferredTimings: sanitizeString(body.athlete.preferredTimings, 60) || 'Evening (4:30–7:00 PM)',
       };
-
-      const coaches = Array.isArray(body.catalog.coachesAndAcademies)
-        ? body.catalog.coachesAndAcademies.slice(0, 40)
-        : [];
-      const facilities = Array.isArray(body.catalog.facilities)
-        ? body.catalog.facilities.slice(0, 40)
-        : [];
-      const opportunities = Array.isArray(body.catalog.opportunities)
-        ? body.catalog.opportunities.slice(0, 40)
-        : [];
 
       const prompt = `Analyze this Ahmedabad athlete's profile and recommend ONLY matching entries from the provided platform database JSON.
 
@@ -174,101 +280,123 @@ ${JSON.stringify(opportunities, null, 2)}
 STRICT GROUNDING RULES:
 1. You MUST ONLY recommend items whose exact "id" exists in the PLATFORM DATABASE RECORDS above.
 2. NEVER invent, fabricate, or extrapolate any coach, academy, facility, or event that is not in the provided JSON.
-3. Calculate a realistic matchPercentage (0-100) based on sport match, monthlyBudget compatibility, Ahmedabad area proximity, skill/experience fit, and timings overlap.
-4. If few or no listings fit the budget or sport well, clearly state that in "summary" and "insufficientDataNote" rather than forcing poor matches or inventing listings.
-5. Keep reasons concise, factual, and directly tied to the athlete's profile and the listing's actual fields.`;
+3. Prefer genuine "verified" listings ahead of "pending" and "sample_demo" (DEMO) listings. Whenever a recommended item has "isDemo": true or "dataType": "DEMO", explicitly state [DEMO] in its reasoning and NEVER present it as a genuine verified business.
+4. Calculate a realistic matchPercentage (0-100) based on sport match, age group / experience / skill fit, monthlyBudget compatibility, Ahmedabad locality proximity, and timings overlap.
+5. For every recommended item, provide 2-4 crisp bullet reasons explaining specifically WHY it matches the athlete's requirements (budget, locality, age/experience, timings, or goals).
+6. If few or no listings fit the budget or sport well, clearly state that in "summary" and "insufficientDataNote" rather than forcing poor matches or inventing listings.`;
 
-      const response = await withRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            systemInstruction:
-              'You are the SportBridge AI Recommendation Engine for Football and Athletics in Ahmedabad. You strictly match athletes to existing database records and never hallucinate organizations.',
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                summary: {
-                  type: Type.STRING,
-                  description: '2-3 sentence personalized summary of matches for this athlete.',
-                },
-                insufficientDataNote: {
-                  type: Type.STRING,
-                  description: 'Clear explanation if any category lacks affordable or exact-fit listings.',
-                },
-                recommendedCoaches: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      id: { type: Type.STRING },
-                      matchPercentage: { type: Type.INTEGER },
-                      reasons: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
+      const response = await generateWithFallback(ai, {
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are the SportBridge AI Recommendation Engine for Football and Athletics in Ahmedabad. You strictly match athletes to existing database records and never hallucinate organizations.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: {
+                type: Type.STRING,
+                description: '2-3 sentence personalized summary of matches for this athlete.',
+              },
+              insufficientDataNote: {
+                type: Type.STRING,
+                description: 'Clear explanation if any category lacks affordable or exact-fit listings.',
+              },
+              recommendedCoaches: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    matchPercentage: { type: Type.INTEGER },
+                    reasons: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
                     },
-                    required: ['id', 'matchPercentage', 'reasons'],
                   },
-                },
-                recommendedFacilities: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      id: { type: Type.STRING },
-                      matchPercentage: { type: Type.INTEGER },
-                      reasons: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
-                    },
-                    required: ['id', 'matchPercentage', 'reasons'],
-                  },
-                },
-                recommendedOpportunities: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      id: { type: Type.STRING },
-                      matchPercentage: { type: Type.INTEGER },
-                      reasons: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
-                    },
-                    required: ['id', 'matchPercentage', 'reasons'],
-                  },
+                  required: ['id', 'matchPercentage', 'reasons'],
                 },
               },
-              required: [
-                'summary',
-                'insufficientDataNote',
-                'recommendedCoaches',
-                'recommendedFacilities',
-                'recommendedOpportunities',
-              ],
+              recommendedFacilities: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    matchPercentage: { type: Type.INTEGER },
+                    reasons: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                  },
+                  required: ['id', 'matchPercentage', 'reasons'],
+                },
+              },
+              recommendedOpportunities: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    matchPercentage: { type: Type.INTEGER },
+                    reasons: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                  },
+                  required: ['id', 'matchPercentage', 'reasons'],
+                },
+              },
             },
+            required: [
+              'summary',
+              'insufficientDataNote',
+              'recommendedCoaches',
+              'recommendedFacilities',
+              'recommendedOpportunities',
+            ],
           },
-        })
-      );
+        },
+      });
 
       const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText);
-      res.json(parsed);
+      const parsed = JSON.parse(rawText) as {
+        summary?: string;
+        insufficientDataNote?: string;
+        recommendedCoaches?: Array<{ id: string; matchPercentage: number; reasons: string[] }>;
+        recommendedFacilities?: Array<{ id: string; matchPercentage: number; reasons: string[] }>;
+        recommendedOpportunities?: Array<{ id: string; matchPercentage: number; reasons: string[] }>;
+      };
+
+      const coachIds = new Set(coaches.map((c) => c.id));
+      const facIds = new Set(facilities.map((f) => f.id));
+      const oppIds = new Set(opportunities.map((o) => o.id));
+
+      const sanitizeItems = (
+        items: Array<{ id: string; matchPercentage: number; reasons: string[] }> | undefined,
+        validIds: Set<string>
+      ) =>
+        (Array.isArray(items) ? items : [])
+          .filter((item) => item && typeof item.id === 'string' && validIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            matchPercentage: Math.min(100, Math.max(0, Math.round(Number(item.matchPercentage) || 0))),
+            reasons: Array.isArray(item.reasons)
+              ? item.reasons.map((r) => String(r).trim()).filter(Boolean).slice(0, 5)
+              : [],
+          }));
+
+      res.json({
+        summary: parsed.summary || 'Recommendation analysis completed.',
+        insufficientDataNote: parsed.insufficientDataNote || '',
+        recommendedCoaches: sanitizeItems(parsed.recommendedCoaches, coachIds),
+        recommendedFacilities: sanitizeItems(parsed.recommendedFacilities, facIds),
+        recommendedOpportunities: sanitizeItems(parsed.recommendedOpportunities, oppIds),
+      });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      if (message === 'GEMINI_API_KEY_MISSING') {
-        res.status(503).json({
-          error:
-            'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable AI recommendations.',
-        });
-        return;
-      }
       console.error('AI Recommend error:', err);
-      res.status(500).json({ error: `Recommendation service error: ${message}` });
+      const { status, error } = extractHttpError(err, 'Recommendation service error');
+      res.status(status).json({ error });
     }
   });
 
@@ -288,17 +416,25 @@ STRICT GROUNDING RULES:
         return;
       }
 
-      const ai = getGenAIClient();
-
       const coaches = Array.isArray(body.catalog?.coachesAndAcademies)
-        ? body.catalog.coachesAndAcademies.slice(0, 40)
+        ? body.catalog.coachesAndAcademies.slice(0, 60)
         : [];
       const facilities = Array.isArray(body.catalog?.facilities)
-        ? body.catalog.facilities.slice(0, 40)
+        ? body.catalog.facilities.slice(0, 60)
         : [];
       const opportunities = Array.isArray(body.catalog?.opportunities)
-        ? body.catalog.opportunities.slice(0, 40)
+        ? body.catalog.opportunities.slice(0, 60)
         : [];
+
+      if (coaches.length === 0 && facilities.length === 0 && opportunities.length === 0) {
+        res.json({
+          reply:
+            'There are currently 0 active coaches, academies, facilities, or opportunities in the live SportBridge AI database for Ahmedabad. SportBridge AI never invents providers or trials—you can register a real listing from Login / Sign Up or switch Demo Mode ON to test.',
+        });
+        return;
+      }
+
+      const ai = getGenAIClient();
 
       const recentHistory = Array.isArray(body.history)
         ? body.history
@@ -321,31 +457,21 @@ Coaches & Academies: ${JSON.stringify(coaches)}
 Facilities: ${JSON.stringify(facilities)}
 Opportunities: ${JSON.stringify(opportunities)}
 
-Respond clearly and concisely. Only cite entities that appear in the ACTUAL PLATFORM DATABASE above. Clearly mention if a listing is marked as sample/demo data ("isSampleDemo": true) and never claim sample listings are verified. If no listing matches the user's constraints (e.g., budget or area), state clearly that no matching listings are currently available in the platform database.`;
+Respond clearly and concisely. Only cite entities that appear in the ACTUAL PLATFORM DATABASE above. Clearly mark any record with "isDemo": true or "dataType": "DEMO" as [DEMO] test data and never claim demo listings are genuine verified businesses. If no listing matches the user's constraints (e.g., budget or area), state clearly that no matching listings are currently available in the platform database.`;
 
-      const response = await withRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            systemInstruction:
-              'You are SportBridge Assistant, the AI sports guide for SportBridge AI in Ahmedabad, Gujarat. You only cover Football and Athletics. You must NEVER invent businesses, fees, timings, or tournaments. Base every factual claim strictly on the JSON database provided in the prompt.',
-          },
-        })
-      );
+      const response = await generateWithFallback(ai, {
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are SportBridge Assistant, the AI sports guide for SportBridge AI in Ahmedabad, Gujarat. You only cover Football and Athletics. You must NEVER invent businesses, fees, timings, or tournaments. Base every factual claim strictly on the JSON database provided in the prompt.',
+        },
+      });
 
       res.json({ reply: response.text ?? 'I could not generate a response right now.' });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      if (message === 'GEMINI_API_KEY_MISSING') {
-        res.status(503).json({
-          error:
-            'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to use SportBridge Assistant.',
-        });
-        return;
-      }
       console.error('AI Chat error:', err);
-      res.status(500).json({ error: `Assistant error: ${message}` });
+      const { status, error } = extractHttpError(err, 'Assistant error');
+      res.status(status).json({ error });
     }
   });
 

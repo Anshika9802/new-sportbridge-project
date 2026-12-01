@@ -18,7 +18,7 @@ interface EnquiryModalProps {
 }
 
 export function EnquiryModal({ target, onClose, onNavigate }: EnquiryModalProps) {
-  const { firebaseUser, userAccount, athleteProfile, isEmailVerified } = useAuth();
+  const { firebaseUser, userAccount, athleteProfile, isEmailVerified, isSuspended } = useAuth();
   const [area, setArea] = useState(athleteProfile?.area || AHMEDABAD_AREAS[0]);
   const [preferredTiming, setPreferredTiming] = useState<string>(
     athleteProfile?.preferredTimings || TIMING_SLOTS[2]
@@ -32,7 +32,7 @@ export function EnquiryModal({ target, onClose, onNavigate }: EnquiryModalProps)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !isEmailVerified) return;
+    if (!firebaseUser || !isEmailVerified || isSuspended) return;
     if (message.trim().length < 5) {
       setError('Please enter at least 5 characters in your message.');
       return;
@@ -84,7 +84,7 @@ export function EnquiryModal({ target, onClose, onNavigate }: EnquiryModalProps)
 
         {target.isSampleDemo && (
           <p className="mt-3 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
-            Note: This is a clearly labelled demonstration listing. Your enquiry is saved to your SportBridge dashboard to track and test the workflow.
+            Note: This is a clearly labelled <strong>DEMO</strong> test listing (not a live verified business). Your enquiry is saved to your SportBridge dashboard so you can test the workflow.
           </p>
         )}
 
@@ -118,6 +118,19 @@ export function EnquiryModal({ target, onClose, onNavigate }: EnquiryModalProps)
               className="w-full py-2.5 px-4 bg-[#0B162C] text-white text-sm font-semibold rounded-lg cursor-pointer"
             >
               Check Verification Status
+            </button>
+          </div>
+        ) : isSuspended ? (
+          <div className="mt-5 space-y-4">
+            <p className="text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-3">
+              Your account has been suspended by an administrator and cannot submit training enquiries.
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2.5 px-4 bg-[#0B162C] text-white text-sm font-semibold rounded-lg cursor-pointer"
+            >
+              Close
             </button>
           </div>
         ) : submitted ? (

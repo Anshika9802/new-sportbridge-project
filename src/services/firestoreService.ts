@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -10,27 +11,47 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
+  DEMO_ATHLETE_PROFILES,
   DEMO_COACHES_AND_ACADEMIES,
+  DEMO_DATASET_COUNTS,
   DEMO_FACILITIES,
   DEMO_OPPORTUNITIES,
 } from '../data/demoCatalog';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { buildOptionalFieldPatch } from '../utils/profileHelpers';
 import type {
   Application,
   AthleteProfile,
   CoachOrAcademy,
+  DemoModeSettings,
   Enquiry,
   Facility,
   Opportunity,
   Report,
+  SharedAthleteProfile,
   SubscriptionIntent,
   UserAccount,
   UserRole,
   VerificationStatus,
 } from '../types/sportbridge';
+
+export function isDemoRecord(item: {
+  isDemo?: boolean;
+  dataType?: string;
+  isSampleDemo?: boolean;
+  verificationStatus?: string;
+}): boolean {
+  return (
+    Boolean(item.isDemo) ||
+    item.dataType === 'DEMO' ||
+    Boolean(item.isSampleDemo) ||
+    item.verificationStatus === 'sample_demo'
+  );
+}
 
 function clip(val: string | undefined, maxLen: number): string {
   return (val ?? '').trim().slice(0, maxLen);
@@ -116,6 +137,14 @@ export async function createOrEnsureUserAccount(params: {
       updatedAt: new Date().toISOString(),
     };
   } catch (err) {
+    try {
+      const existingAfterRace = await getDoc(doc(db, 'users', params.uid));
+      if (existingAfterRace.exists()) {
+        return existingAfterRace.data() as UserAccount;
+      }
+    } catch {
+      // Ignore fallback read error and surface original error via handleFirestoreError
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
 }
@@ -175,45 +204,60 @@ export async function saveAthleteProfile(
   input: Omit<AthleteProfile, 'userId' | 'profileCompletion' | 'createdAt' | 'updatedAt'>
 ): Promise<AthleteProfile> {
   const path = `athleteProfiles/${uid}`;
-  const isUnder18 = input.age < 18;
-  const completion = calculateAthleteProfileCompletion({ ...input, isUnder18 });
+  const cleanAge = Number.isFinite(input.age) ? Math.min(75, Math.max(6, Math.round(input.age))) : 17;
+  const cleanBudget = Number.isFinite(input.monthlyBudget)
+    ? Math.min(100000, Math.max(0, Math.round(input.monthlyBudget)))
+    : 0;
+  const isUnder18 = cleanAge < 18;
+  const normalizedInput = {
+    ...input,
+    age: cleanAge,
+    monthlyBudget: cleanBudget,
+    isUnder18,
+    parentalConsent: isUnder18 ? Boolean(input.parentalConsent) : true,
+    previousAchievements: clip(input.previousAchievements, 800),
+    photoUrl: clip(input.photoUrl, 500),
+    performanceVideoUrl: clip(input.performanceVideoUrl, 500),
+    guardianName: isUnder18 ? clip(input.guardianName, 120) : '',
+    guardianContact: isUnder18 ? clip(input.guardianContact, 80) : '',
+  };
+  const completion = calculateAthleteProfileCompletion(normalizedInput);
 
   const existing = await getAthleteProfile(uid);
+  const isUpdate = Boolean(existing);
+
+  const optionalPatch = buildOptionalFieldPatch(
+    {
+      previousAchievements: normalizedInput.previousAchievements,
+      photoUrl: normalizedInput.photoUrl,
+      performanceVideoUrl: normalizedInput.performanceVideoUrl,
+      guardianName: normalizedInput.guardianName,
+      guardianContact: normalizedInput.guardianContact,
+    },
+    { isUpdate, isUnder18, deleteMarker: deleteField }
+  );
 
   const baseData: Record<string, unknown> = {
     userId: uid,
-    fullName: clip(input.fullName, 120),
-    age: Math.min(75, Math.max(6, Math.round(input.age))),
+    fullName: clip(normalizedInput.fullName, 120),
+    age: cleanAge,
     city: 'Ahmedabad',
-    area: clip(input.area, 80),
-    preferredSport: input.preferredSport,
-    experienceLevel: input.experienceLevel,
-    skillLevel: input.skillLevel,
-    trainingGoals: clip(input.trainingGoals, 600),
-    monthlyBudget: Math.min(100000, Math.max(0, Math.round(input.monthlyBudget))),
-    preferredTimings: input.preferredTimings,
+    area: clip(normalizedInput.area, 80),
+    preferredSport: normalizedInput.preferredSport,
+    experienceLevel: normalizedInput.experienceLevel,
+    skillLevel: normalizedInput.skillLevel,
+    trainingGoals: clip(normalizedInput.trainingGoals, 600),
+    monthlyBudget: cleanBudget,
+    preferredTimings: normalizedInput.preferredTimings,
     isUnder18,
-    parentalConsent: isUnder18 ? Boolean(input.parentalConsent) : true,
-    privacyMode: input.privacyMode,
+    parentalConsent: normalizedInput.parentalConsent,
+    privacyMode: normalizedInput.privacyMode,
     profileCompletion: completion,
+    isDemo: false,
+    dataType: 'LIVE',
     updatedAt: serverTimestamp(),
+    ...optionalPatch,
   };
-
-  if (input.previousAchievements?.trim()) {
-    baseData.previousAchievements = clip(input.previousAchievements, 800);
-  }
-  if (input.photoUrl?.trim()) {
-    baseData.photoUrl = clip(input.photoUrl, 500);
-  }
-  if (input.performanceVideoUrl?.trim()) {
-    baseData.performanceVideoUrl = clip(input.performanceVideoUrl, 500);
-  }
-  if (input.guardianName?.trim()) {
-    baseData.guardianName = clip(input.guardianName, 120);
-  }
-  if (input.guardianContact?.trim()) {
-    baseData.guardianContact = clip(input.guardianContact, 80);
-  }
 
   try {
     if (existing) {
@@ -224,24 +268,91 @@ export async function saveAthleteProfile(
         createdAt: serverTimestamp(),
       });
     }
-    return {
-      ...input,
-      userId: uid,
-      city: 'Ahmedabad',
-      isUnder18,
-      parentalConsent: isUnder18 ? Boolean(input.parentalConsent) : true,
-      profileCompletion: completion,
-    };
   } catch (err) {
     handleFirestoreError(err, existing ? OperationType.UPDATE : OperationType.CREATE, path);
   }
+
+  // Sync visibility snapshot strictly matching privacyMode (non-PII card only, zero guardian details)
+  const sharedRef = doc(db, 'sharedAthleteProfiles', uid);
+  try {
+    if (normalizedInput.privacyMode === 'coaches_academies') {
+      const sharedPayload: Record<string, unknown> = {
+        userId: uid,
+        fullName: clip(normalizedInput.fullName, 120),
+        age: cleanAge,
+        city: 'Ahmedabad',
+        area: clip(normalizedInput.area, 80),
+        preferredSport: normalizedInput.preferredSport,
+        experienceLevel: normalizedInput.experienceLevel,
+        skillLevel: normalizedInput.skillLevel,
+        trainingGoals: clip(normalizedInput.trainingGoals, 600),
+        preferredTimings: normalizedInput.preferredTimings,
+        isUnder18,
+        sharedWithCoaches: true,
+        profileCompletion: completion,
+        isDemo: false,
+        dataType: 'LIVE',
+        updatedAt: serverTimestamp(),
+      };
+      if (normalizedInput.previousAchievements) {
+        sharedPayload.previousAchievements = normalizedInput.previousAchievements;
+      }
+      if (normalizedInput.photoUrl) {
+        sharedPayload.photoUrl = normalizedInput.photoUrl;
+      }
+      if (normalizedInput.performanceVideoUrl) {
+        sharedPayload.performanceVideoUrl = normalizedInput.performanceVideoUrl;
+      }
+      // Replacing the shared card via setDoc guarantees cleared optional fields are removed cleanly
+      await setDoc(sharedRef, sharedPayload);
+    } else {
+      await deleteDoc(sharedRef);
+    }
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      normalizedInput.privacyMode === 'coaches_academies'
+        ? OperationType.WRITE
+        : OperationType.DELETE,
+      `sharedAthleteProfiles/${uid}`
+    );
+  }
+
+  return {
+    ...normalizedInput,
+    userId: uid,
+    city: 'Ahmedabad',
+    profileCompletion: completion,
+    isDemo: false,
+    dataType: 'LIVE',
+  };
+}
+
+export async function getSharedAthleteProfilesForIds(
+  athleteIds: string[]
+): Promise<Record<string, SharedAthleteProfile | null>> {
+  const uniqueIds = Array.from(new Set(athleteIds.filter((id) => /^[a-zA-Z0-9_-]{1,128}$/.test(id))));
+  const result: Record<string, SharedAthleteProfile | null> = {};
+  if (uniqueIds.length === 0) return result;
+
+  await Promise.all(
+    uniqueIds.map(async (uid) => {
+      try {
+        const snap = await getDoc(doc(db, 'sharedAthleteProfiles', uid));
+        result[uid] = snap.exists() ? (snap.data() as SharedAthleteProfile) : null;
+      } catch {
+        result[uid] = null;
+      }
+    })
+  );
+  return result;
 }
 
 export async function listAllAthleteProfilesAdmin(): Promise<AthleteProfile[]> {
   const path = 'athleteProfiles';
   try {
     const snap = await getDocs(collection(db, path));
-    return snap.docs.map((d) => d.data() as AthleteProfile);
+    return snap.docs.map((d) => ({ ...(d.data() as AthleteProfile), id: d.id }));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -250,22 +361,41 @@ export async function listAllAthleteProfilesAdmin(): Promise<AthleteProfile[]> {
 // ---------------------------------------------------------------------------
 // Public & Role-Scoped Catalog Subscriptions (Coaches/Academies, Facilities, Opportunities)
 // ---------------------------------------------------------------------------
+function sortByVerificationPriority<T extends { verificationStatus: VerificationStatus; isFeatured?: boolean }>(
+  items: T[]
+): T[] {
+  const rank = (item: T): number => {
+    if (item.verificationStatus === 'verified' && item.isFeatured) return 0;
+    if (item.verificationStatus === 'verified') return 1;
+    if (item.verificationStatus === 'pending') return 2;
+    if (item.verificationStatus === 'sample_demo') return 3;
+    return 4;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}
+
 export function subscribePublicCoachesAndAcademies(
-  onData: (items: CoachOrAcademy[]) => void
+  onData: (items: CoachOrAcademy[]) => void,
+  onError?: (errMsg: string) => void
 ): Unsubscribe {
   const path = 'coachesAndAcademies';
   const q = query(
     collection(db, path),
-    where('verificationStatus', 'in', ['verified', 'sample_demo'])
+    where('verificationStatus', 'in', ['verified', 'pending', 'sample_demo'])
   );
   return onSnapshot(
     q,
     (snap) => {
       const rows = snap.docs.map((d) => ({ ...(d.data() as CoachOrAcademy), id: d.id }));
-      onData(rows);
+      onData(sortByVerificationPriority(rows));
     },
     (err) => {
-      handleFirestoreError(err, OperationType.LIST, path);
+      console.error('Firestore Error on coachesAndAcademies:', err);
+      if (onError) {
+        onError(err instanceof Error ? err.message : 'Unable to load coaching listings.');
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
     }
   );
 }
@@ -317,11 +447,22 @@ export async function createCoachOrAcademy(
     subscriptionTier: 'free',
     isFeatured: false,
     isSampleDemo: false,
+    isDemo: false,
+    dataType: 'LIVE',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
   if (input.address?.trim()) payload.address = clip(input.address, 240);
   if (input.photoUrl?.trim()) payload.photoUrl = clip(input.photoUrl, 500);
+  if (input.experienceLevelsServed?.length) {
+    payload.experienceLevelsServed = clipList(input.experienceLevelsServed, 6, 40);
+  }
+  if (input.ageGroups?.length) {
+    payload.ageGroups = clipList(input.ageGroups, 8, 40);
+  }
+  if (input.coachingCategory?.trim()) {
+    payload.coachingCategory = clip(input.coachingCategory, 80);
+  }
 
   try {
     await setDoc(doc(db, 'coachesAndAcademies', id), payload);
@@ -346,6 +487,15 @@ export async function updateCoachOrAcademyOwner(
   if (input.address !== undefined) updates.address = clip(input.address, 240);
   if (typeof input.experienceYears === 'number') {
     updates.experienceYears = Math.min(60, Math.max(0, Math.round(input.experienceYears)));
+  }
+  if (input.experienceLevelsServed) {
+    updates.experienceLevelsServed = clipList(input.experienceLevelsServed, 6, 40);
+  }
+  if (input.ageGroups) {
+    updates.ageGroups = clipList(input.ageGroups, 8, 40);
+  }
+  if (input.coachingCategory !== undefined) {
+    updates.coachingCategory = clip(input.coachingCategory, 80);
   }
   if (input.skillLevelsServed) updates.skillLevelsServed = clipList(input.skillLevelsServed, 6, 40);
   if (input.qualifications) updates.qualifications = clip(input.qualifications, 400);
@@ -394,20 +544,28 @@ export async function moderateCoachOrAcademyAdmin(
 // ---------------------------------------------------------------------------
 // Facilities
 // ---------------------------------------------------------------------------
-export function subscribePublicFacilities(onData: (items: Facility[]) => void): Unsubscribe {
+export function subscribePublicFacilities(
+  onData: (items: Facility[]) => void,
+  onError?: (errMsg: string) => void
+): Unsubscribe {
   const path = 'facilities';
   const q = query(
     collection(db, path),
-    where('verificationStatus', 'in', ['verified', 'sample_demo'])
+    where('verificationStatus', 'in', ['verified', 'pending', 'sample_demo'])
   );
   return onSnapshot(
     q,
     (snap) => {
       const rows = snap.docs.map((d) => ({ ...(d.data() as Facility), id: d.id }));
-      onData(rows);
+      onData(sortByVerificationPriority(rows));
     },
     (err) => {
-      handleFirestoreError(err, OperationType.LIST, path);
+      console.error('Firestore Error on facilities:', err);
+      if (onError) {
+        onError(err instanceof Error ? err.message : 'Unable to load facilities.');
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
     }
   );
 }
@@ -452,6 +610,8 @@ export async function createFacility(
     description: clip(input.description, 800),
     verificationStatus: 'pending',
     isSampleDemo: false,
+    isDemo: false,
+    dataType: 'LIVE',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -494,21 +654,27 @@ export async function moderateFacilityAdmin(
 // Opportunities
 // ---------------------------------------------------------------------------
 export function subscribePublicOpportunities(
-  onData: (items: Opportunity[]) => void
+  onData: (items: Opportunity[]) => void,
+  onError?: (errMsg: string) => void
 ): Unsubscribe {
   const path = 'opportunities';
   const q = query(
     collection(db, path),
-    where('verificationStatus', 'in', ['verified', 'sample_demo'])
+    where('verificationStatus', 'in', ['verified', 'pending', 'sample_demo'])
   );
   return onSnapshot(
     q,
     (snap) => {
       const rows = snap.docs.map((d) => ({ ...(d.data() as Opportunity), id: d.id }));
-      onData(rows);
+      onData(sortByVerificationPriority(rows));
     },
     (err) => {
-      handleFirestoreError(err, OperationType.LIST, path);
+      console.error('Firestore Error on opportunities:', err);
+      if (onError) {
+        onError(err instanceof Error ? err.message : 'Unable to load opportunities.');
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
     }
   );
 }
@@ -537,6 +703,8 @@ export async function createOpportunity(
     applicationInstructions: clip(input.applicationInstructions, 800),
     verificationStatus: isAdminUser ? 'verified' : 'pending',
     isSampleDemo: false,
+    isDemo: false,
+    dataType: 'LIVE' as const,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -858,58 +1026,238 @@ export function subscribeOwnerSubscriptions(
 }
 
 // ---------------------------------------------------------------------------
-// Admin Demo Seeder (Explicitly labelled sample_demo records)
+// Admin Demo Environment Controls & Global Demo Mode Settings
+// Strictly isolated via isDemo: true, dataType: "DEMO"
 // ---------------------------------------------------------------------------
+export function subscribeDemoModeSettings(
+  onData: (settings: DemoModeSettings | null) => void
+): Unsubscribe {
+  const ref = doc(db, 'platformSettings', 'demoMode');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as DemoModeSettings) : null);
+    },
+    (err) => {
+      console.warn('Demo mode settings subscription fallback:', err);
+      onData(null);
+    }
+  );
+}
+
+export async function setDemoModeEnabledAdmin(
+  enabled: boolean,
+  seededCount: number,
+  adminEmail: string
+): Promise<void> {
+  const path = 'platformSettings/demoMode';
+  try {
+    await setDoc(doc(db, 'platformSettings', 'demoMode'), {
+      demoModeEnabled: enabled,
+      seededCount: Math.max(0, Math.round(seededCount)),
+      updatedBy: clip(adminEmail || 'admin', 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
 export async function seedDemoCatalogToFirestore(): Promise<{
   coachesSeeded: number;
   facilitiesSeeded: number;
   opportunitiesSeeded: number;
+  athletesSeeded: number;
+  totalSeeded: number;
 }> {
-  let coachesSeeded = 0;
-  let facilitiesSeeded = 0;
-  let opportunitiesSeeded = 0;
+  try {
+    const [existingCoaches, existingFacilities, existingOpps, existingAthletes] = await Promise.all([
+      getDocs(query(collection(db, 'coachesAndAcademies'), where('isDemo', '==', true))),
+      getDocs(query(collection(db, 'facilities'), where('isDemo', '==', true))),
+      getDocs(query(collection(db, 'opportunities'), where('isDemo', '==', true))),
+      getDocs(query(collection(db, 'athleteProfiles'), where('isDemo', '==', true))),
+    ]);
 
-  for (const item of DEMO_COACHES_AND_ACADEMIES) {
-    const ref = doc(db, 'coachesAndAcademies', item.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      const { id: _id, ...rest } = item;
-      await setDoc(ref, {
-        ...rest,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      coachesSeeded++;
+    const existingCoachIds = new Set(existingCoaches.docs.map((d) => d.id));
+    const existingFacilityIds = new Set(existingFacilities.docs.map((d) => d.id));
+    const existingOppIds = new Set(existingOpps.docs.map((d) => d.id));
+    const existingAthleteIds = new Set(existingAthletes.docs.map((d) => d.id));
+
+    const batch = writeBatch(db);
+    let coachesSeeded = 0;
+    let facilitiesSeeded = 0;
+    let opportunitiesSeeded = 0;
+    let athletesSeeded = 0;
+
+    for (const item of DEMO_COACHES_AND_ACADEMIES) {
+      if (!existingCoachIds.has(item.id)) {
+        const { id: _id, ...rest } = item;
+        batch.set(doc(db, 'coachesAndAcademies', item.id), {
+          ...rest,
+          verificationStatus: 'sample_demo',
+          isSampleDemo: true,
+          isDemo: true,
+          dataType: 'DEMO',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        coachesSeeded++;
+      }
     }
-  }
 
-  for (const fac of DEMO_FACILITIES) {
-    const ref = doc(db, 'facilities', fac.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      const { id: _id, ...rest } = fac;
-      await setDoc(ref, {
-        ...rest,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      facilitiesSeeded++;
+    for (const fac of DEMO_FACILITIES) {
+      if (!existingFacilityIds.has(fac.id)) {
+        const { id: _id, ...rest } = fac;
+        batch.set(doc(db, 'facilities', fac.id), {
+          ...rest,
+          verificationStatus: 'sample_demo',
+          isSampleDemo: true,
+          isDemo: true,
+          dataType: 'DEMO',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        facilitiesSeeded++;
+      }
     }
-  }
 
-  for (const opp of DEMO_OPPORTUNITIES) {
-    const ref = doc(db, 'opportunities', opp.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      const { id: _id, ...rest } = opp;
-      await setDoc(ref, {
-        ...rest,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      opportunitiesSeeded++;
+    for (const opp of DEMO_OPPORTUNITIES) {
+      if (!existingOppIds.has(opp.id)) {
+        const { id: _id, ...rest } = opp;
+        batch.set(doc(db, 'opportunities', opp.id), {
+          ...rest,
+          verificationStatus: 'sample_demo',
+          isSampleDemo: true,
+          isDemo: true,
+          dataType: 'DEMO',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        opportunitiesSeeded++;
+      }
     }
-  }
 
-  return { coachesSeeded, facilitiesSeeded, opportunitiesSeeded };
+    for (const ath of DEMO_ATHLETE_PROFILES) {
+      if (!existingAthleteIds.has(ath.userId)) {
+        const { id: _id, ...rest } = ath;
+        batch.set(doc(db, 'athleteProfiles', ath.userId), {
+          ...rest,
+          isDemo: true,
+          dataType: 'DEMO',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        athletesSeeded++;
+      }
+    }
+
+    const totalSeeded = coachesSeeded + facilitiesSeeded + opportunitiesSeeded + athletesSeeded;
+    if (totalSeeded > 0) {
+      await batch.commit();
+    }
+
+    return {
+      coachesSeeded,
+      facilitiesSeeded,
+      opportunitiesSeeded,
+      athletesSeeded,
+      totalSeeded,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'demoCatalog');
+  }
+}
+
+export async function deleteDemoDataAdmin(adminEmail = 'admin'): Promise<{
+  deletedCoaches: number;
+  deletedFacilities: number;
+  deletedOpportunities: number;
+  deletedAthletes: number;
+  totalDeleted: number;
+}> {
+  try {
+    const [coachSnap, facSnap, oppSnap, athSnap] = await Promise.all([
+      getDocs(query(collection(db, 'coachesAndAcademies'), where('isDemo', '==', true))),
+      getDocs(query(collection(db, 'facilities'), where('isDemo', '==', true))),
+      getDocs(query(collection(db, 'opportunities'), where('isDemo', '==', true))),
+      getDocs(query(collection(db, 'athleteProfiles'), where('isDemo', '==', true))),
+    ]);
+
+    const batch = writeBatch(db);
+    let deletedCoaches = 0;
+    let deletedFacilities = 0;
+    let deletedOpportunities = 0;
+    let deletedAthletes = 0;
+
+    coachSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (data.isDemo === true && data.dataType === 'DEMO') {
+        batch.delete(d.ref);
+        deletedCoaches++;
+      }
+    });
+    facSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (data.isDemo === true && data.dataType === 'DEMO') {
+        batch.delete(d.ref);
+        deletedFacilities++;
+      }
+    });
+    oppSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (data.isDemo === true && data.dataType === 'DEMO') {
+        batch.delete(d.ref);
+        deletedOpportunities++;
+      }
+    });
+    athSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (data.isDemo === true && data.dataType === 'DEMO') {
+        batch.delete(d.ref);
+        deletedAthletes++;
+      }
+    });
+
+    const totalDeleted =
+      deletedCoaches + deletedFacilities + deletedOpportunities + deletedAthletes;
+
+    if (totalDeleted > 0) {
+      await batch.commit();
+    }
+
+    const currentSettings = await getDoc(doc(db, 'platformSettings', 'demoMode'));
+    const currentEnabled = currentSettings.exists()
+      ? Boolean((currentSettings.data() as DemoModeSettings).demoModeEnabled)
+      : false;
+    await setDemoModeEnabledAdmin(currentEnabled, 0, adminEmail);
+
+    return {
+      deletedCoaches,
+      deletedFacilities,
+      deletedOpportunities,
+      deletedAthletes,
+      totalDeleted,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, 'demoCatalog');
+  }
+}
+
+export async function resetDemoDataAdmin(adminEmail: string): Promise<{
+  deletedTotal: number;
+  seededTotal: number;
+}> {
+  const deleted = await deleteDemoDataAdmin(adminEmail);
+  const seeded = await seedDemoCatalogToFirestore();
+
+  const currentSettings = await getDoc(doc(db, 'platformSettings', 'demoMode'));
+  const currentEnabled = currentSettings.exists()
+    ? Boolean((currentSettings.data() as DemoModeSettings).demoModeEnabled)
+    : true;
+  await setDemoModeEnabledAdmin(currentEnabled, DEMO_DATASET_COUNTS.total, adminEmail);
+
+  return {
+    deletedTotal: deleted.totalDeleted,
+    seededTotal: seeded.totalSeeded,
+  };
 }

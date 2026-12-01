@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -16,10 +16,27 @@ import {
   createOrEnsureUserAccount,
   getAthleteProfile,
   getUserAccount,
+  updateUserStatusAdmin,
 } from '../services/firestoreService';
 import type { AthleteProfile, UserAccount, UserRole } from '../types/sportbridge';
+import {
+  formatFirebaseAuthError,
+  isUserAccountSuspended,
+  PerKeyTaskQueue,
+  readStoredPendingRole,
+  sanitizeRequestedRole,
+  writeStoredPendingRole,
+} from '../utils/authHelpers';
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'anshikatrivedi22@gmail.com';
+
+export interface AuthSyncResult {
+  isAdmin: boolean;
+  isEmailVerified: boolean;
+  role: UserRole;
+  accountStatus: 'active' | 'suspended';
+  email: string;
+}
 
 interface AuthContextValue {
   firebaseUser: User | null;
@@ -27,20 +44,22 @@ interface AuthContextValue {
   athleteProfile: AthleteProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  isSuspended: boolean;
   isEmailVerified: boolean;
+  authSyncError: string | null;
   pendingRole: UserRole;
   setPendingRole: (role: UserRole) => void;
-  loginWithGoogle: (role?: UserRole) => Promise<void>;
+  loginWithGoogle: (role?: UserRole) => Promise<AuthSyncResult>;
   registerWithEmail: (params: {
     email: string;
     password: string;
     displayName: string;
     role: UserRole;
   }) => Promise<void>;
-  loginWithEmail: (email: string, password: string) => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<AuthSyncResult>;
   resetPassword: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
-  refreshVerificationState: () => Promise<boolean>;
+  refreshVerificationState: () => Promise<AuthSyncResult | null>;
   refreshUserProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -48,132 +67,196 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const initialRole = readStoredPendingRole();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userAccount, setUserAccount] = useState<UserAccount | null>(null);
   const [athleteProfile, setAthleteProfile] = useState<AthleteProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [pendingRole, setPendingRole] = useState<UserRole>('athlete');
+  const [authSyncError, setAuthSyncError] = useState<string | null>(null);
+  const [pendingRole, setPendingRoleState] = useState<UserRole>(initialRole);
 
-  const syncUserRecord = async (user: User, roleHint: UserRole) => {
-    const isBootstrapAdmin =
-      Boolean(user.emailVerified) &&
-      user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+  // Refs prevent stale closures inside onAuthStateChanged and serialize per-UID sync calls.
+  const pendingRoleRef = useRef<UserRole>(initialRole);
+  const syncQueueRef = useRef<PerKeyTaskQueue>(new PerKeyTaskQueue());
 
-    if (!user.emailVerified) {
-      setUserAccount(null);
-      setAthleteProfile(null);
-      setIsAdmin(false);
-      return;
-    }
+  const setPendingRole = useCallback((role: UserRole) => {
+    const safeRole = sanitizeRequestedRole(role);
+    pendingRoleRef.current = safeRole;
+    writeStoredPendingRole(safeRole);
+    setPendingRoleState(safeRole);
+  }, []);
 
-    const adminRecord = isBootstrapAdmin || (await checkIsAdminRecord(user.uid));
-    setIsAdmin(adminRecord);
+  const syncUserRecord = useCallback(
+    (user: User, roleHint: UserRole): Promise<AuthSyncResult> => {
+      return syncQueueRef.current.enqueue(user.uid, async () => {
+        setAuthSyncError(null);
+        const normalizedEmail = (user.email || '').trim().toLowerCase();
+        const isBootstrapAdmin =
+          Boolean(user.emailVerified) &&
+          normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
 
-    let account = await getUserAccount(user.uid);
-    if (!account) {
-      account = await createOrEnsureUserAccount({
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || user.email?.split('@')[0] || 'Athlete',
-        requestedRole: roleHint,
-        isAdminEmail: adminRecord,
+        if (!user.emailVerified) {
+          setUserAccount(null);
+          setAthleteProfile(null);
+          setIsAdmin(false);
+          return {
+            isAdmin: false,
+            isEmailVerified: false,
+            role: sanitizeRequestedRole(roleHint),
+            accountStatus: 'active',
+            email: user.email || '',
+          };
+        }
+
+        const adminRecord = isBootstrapAdmin || (await checkIsAdminRecord(user.uid));
+        setIsAdmin(adminRecord);
+
+        let account = await getUserAccount(user.uid);
+        if (!account) {
+          account = await createOrEnsureUserAccount({
+            uid: user.uid,
+            email: user.email || '',
+            displayName: user.displayName || user.email?.split('@')[0] || 'Athlete',
+            requestedRole: sanitizeRequestedRole(roleHint),
+            isAdminEmail: adminRecord,
+          });
+        } else if (adminRecord && account.role !== 'admin') {
+          await updateUserStatusAdmin(user.uid, 'active', 'admin');
+          account = { ...account, role: 'admin', accountStatus: 'active' };
+        }
+
+        setUserAccount(account);
+
+        const suspended = isUserAccountSuspended(account, adminRecord);
+        const effectiveRole: UserRole = adminRecord ? 'admin' : account.role;
+
+        if (!suspended && (effectiveRole === 'athlete' || effectiveRole === 'admin')) {
+          try {
+            const prof = await getAthleteProfile(user.uid);
+            setAthleteProfile(prof);
+          } catch {
+            setAthleteProfile(null);
+          }
+        } else {
+          setAthleteProfile(null);
+        }
+
+        return {
+          isAdmin: adminRecord,
+          isEmailVerified: true,
+          role: effectiveRole,
+          accountStatus: suspended ? 'suspended' : 'active',
+          email: user.email || '',
+        };
       });
-    }
-    setUserAccount(account);
-
-    if (account.role === 'athlete' || account.role === 'admin') {
-      try {
-        const prof = await getAthleteProfile(user.uid);
-        setAthleteProfile(prof);
-      } catch {
-        setAthleteProfile(null);
-      }
-    } else {
-      setAthleteProfile(null);
-    }
-  };
+    },
+    []
+  );
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
         try {
-          await syncUserRecord(user, pendingRole);
+          await syncUserRecord(user, pendingRoleRef.current);
         } catch (err) {
           console.error('Error syncing user record:', err);
+          setUserAccount(null);
+          setAthleteProfile(null);
+          setIsAdmin(false);
+          setAuthSyncError(formatFirebaseAuthError(err).message);
         }
       } else {
         setUserAccount(null);
         setAthleteProfile(null);
         setIsAdmin(false);
+        setAuthSyncError(null);
       }
       setLoading(false);
     });
     return () => unsub();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncUserRecord]);
+
+  const loginWithGoogle = useCallback(
+    async (role?: UserRole): Promise<AuthSyncResult> => {
+      const safeRole = role ? sanitizeRequestedRole(role) : pendingRoleRef.current;
+      // Set ref synchronously BEFORE signInWithPopup so onAuthStateChanged sees the exact chosen role.
+      pendingRoleRef.current = safeRole;
+      writeStoredPendingRole(safeRole);
+      setPendingRoleState(safeRole);
+
+      const cred = await signInWithPopup(auth, googleProvider);
+      return await syncUserRecord(cred.user, safeRole);
+    },
+    [syncUserRecord]
+  );
+
+  const registerWithEmail = useCallback(
+    async (params: {
+      email: string;
+      password: string;
+      displayName: string;
+      role: UserRole;
+    }) => {
+      const safeRole = sanitizeRequestedRole(params.role);
+      pendingRoleRef.current = safeRole;
+      writeStoredPendingRole(safeRole);
+      setPendingRoleState(safeRole);
+
+      const cred = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
+      if (params.displayName.trim()) {
+        await updateProfile(cred.user, { displayName: params.displayName.trim() });
+      }
+      await sendEmailVerification(cred.user);
+      await syncUserRecord(cred.user, safeRole);
+    },
+    [syncUserRecord]
+  );
+
+  const loginWithEmail = useCallback(
+    async (email: string, password: string): Promise<AuthSyncResult> => {
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      return await syncUserRecord(cred.user, pendingRoleRef.current);
+    },
+    [syncUserRecord]
+  );
+
+  const resetPassword = useCallback(async (email: string) => {
+    await sendPasswordResetEmail(auth, email.trim());
   }, []);
 
-  const loginWithGoogle = async (role?: UserRole) => {
-    const chosenRole = role ?? pendingRole;
-    setPendingRole(chosenRole);
-    const cred = await signInWithPopup(auth, googleProvider);
-    await syncUserRecord(cred.user, chosenRole);
-  };
-
-  const registerWithEmail = async (params: {
-    email: string;
-    password: string;
-    displayName: string;
-    role: UserRole;
-  }) => {
-    setPendingRole(params.role);
-    const cred = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
-    if (params.displayName.trim()) {
-      await updateProfile(cred.user, { displayName: params.displayName.trim() });
-    }
-    await sendEmailVerification(cred.user);
-    await syncUserRecord(cred.user, params.role);
-  };
-
-  const loginWithEmail = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    await syncUserRecord(cred.user, pendingRole);
-  };
-
-  const resetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email.trim());
-  };
-
-  const resendVerificationEmail = async () => {
+  const resendVerificationEmail = useCallback(async () => {
     if (auth.currentUser && !auth.currentUser.emailVerified) {
       await sendEmailVerification(auth.currentUser);
     }
-  };
+  }, []);
 
-  const refreshVerificationState = async (): Promise<boolean> => {
-    if (!auth.currentUser) return false;
+  const refreshVerificationState = useCallback(async (): Promise<AuthSyncResult | null> => {
+    if (!auth.currentUser) return null;
     await auth.currentUser.reload();
     const updated = auth.currentUser;
     setFirebaseUser(updated);
     if (updated.emailVerified) {
-      await syncUserRecord(updated, pendingRole);
-      return true;
+      return await syncUserRecord(updated, pendingRoleRef.current);
     }
-    return false;
-  };
+    return null;
+  }, [syncUserRecord]);
 
-  const refreshUserProfile = async () => {
+  const refreshUserProfile = useCallback(async () => {
     if (!auth.currentUser) return;
-    await syncUserRecord(auth.currentUser, userAccount?.role ?? pendingRole);
-  };
+    await syncUserRecord(auth.currentUser, userAccount?.role ?? pendingRoleRef.current);
+  }, [syncUserRecord, userAccount?.role]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     await signOut(auth);
     setUserAccount(null);
     setAthleteProfile(null);
     setIsAdmin(false);
-  };
+    setAuthSyncError(null);
+  }, []);
+
+  const isSuspended = isUserAccountSuspended(userAccount, isAdmin);
 
   return (
     <AuthContext.Provider
@@ -183,7 +266,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         athleteProfile,
         loading,
         isAdmin,
+        isSuspended,
         isEmailVerified: Boolean(firebaseUser?.emailVerified),
+        authSyncError,
         pendingRole,
         setPendingRole,
         loginWithGoogle,

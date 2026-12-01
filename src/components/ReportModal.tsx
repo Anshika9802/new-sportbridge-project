@@ -11,7 +11,7 @@ interface ReportModalProps {
 }
 
 export function ReportModal({ targetId, targetName, targetCollection, onClose }: ReportModalProps) {
-  const { firebaseUser, isEmailVerified } = useAuth();
+  const { firebaseUser, isEmailVerified, isSuspended } = useAuth();
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
@@ -19,7 +19,7 @@ export function ReportModal({ targetId, targetName, targetCollection, onClose }:
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !isEmailVerified) return;
+    if (!firebaseUser || !isEmailVerified || isSuspended) return;
     if (reason.trim().length < 5) {
       setError('Please describe the issue in at least 5 characters.');
       return;
@@ -63,6 +63,10 @@ export function ReportModal({ targetId, targetName, targetCollection, onClose }:
         {!firebaseUser || !isEmailVerified ? (
           <p className="mt-4 text-sm text-slate-600">
             Please sign in with a verified account to submit a moderation report for administrator review.
+          </p>
+        ) : isSuspended ? (
+          <p className="mt-4 text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-3">
+            Your account has been suspended by an administrator and cannot submit moderation reports.
           </p>
         ) : done ? (
           <div className="mt-4 space-y-4">

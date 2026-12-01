@@ -1,7 +1,20 @@
-import { useMemo, useState } from 'react';
-import { Bookmark, Calendar, Check, Flag, MapPin, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Bookmark,
+  Calendar,
+  Check,
+  Database,
+  Flag,
+  Loader2,
+  MapPin,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { ReportModal } from '../components/ReportModal';
+import { VerificationBadge } from '../components/VerificationBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import {
   removeSavedApplication,
   upsertApplication,
@@ -18,6 +31,11 @@ interface OpportunitiesPageProps {
   opportunities: Opportunity[];
   applications: Application[];
   initialSportFilter?: 'All' | 'Football' | 'Athletics';
+  loadingCatalog?: boolean;
+  catalogError?: string;
+  samplePreviewMode?: boolean;
+  onEnableSamplePreview?: () => void;
+  onRetryCatalog?: () => void;
   onNavigate: (route: AppRoute) => void;
 }
 
@@ -25,18 +43,30 @@ export function OpportunitiesPage({
   opportunities,
   applications,
   initialSportFilter = 'All',
+  loadingCatalog = false,
+  catalogError = '',
+  samplePreviewMode = false,
+  onEnableSamplePreview,
+  onRetryCatalog,
   onNavigate,
 }: OpportunitiesPageProps) {
-  const { firebaseUser, userAccount, athleteProfile, isEmailVerified } = useAuth();
+  const { firebaseUser, userAccount, athleteProfile, isEmailVerified, isSuspended } = useAuth();
+  const { showToast } = useToast();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [sportFilter, setSportFilter] = useState<'All' | 'Football' | 'Athletics'>(initialSportFilter);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [areaFilter, setAreaFilter] = useState('All');
   const [feeFilter, setFeeFilter] = useState<'All' | 'Free'>('All');
+  const [verificationFilter, setVerificationFilter] = useState<'all' | 'verified' | 'unverified'>('all');
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
   const [reportTarget, setReportTarget] = useState<Opportunity | null>(null);
+
+  useEffect(() => {
+    setSportFilter(initialSportFilter);
+  }, [initialSportFilter]);
 
   const filtered = useMemo(() => {
     return opportunities.filter((opp) => {
@@ -44,6 +74,9 @@ export function OpportunitiesPage({
       if (categoryFilter !== 'All' && opp.category !== categoryFilter) return false;
       if (areaFilter !== 'All' && opp.area !== areaFilter) return false;
       if (feeFilter === 'Free' && opp.feeAmount > 0) return false;
+      if (verificationFilter === 'verified' && opp.verificationStatus !== 'verified') return false;
+      if (verificationFilter === 'unverified' && opp.verificationStatus === 'verified') return false;
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const hay = `${opp.eventName} ${opp.organiser} ${opp.venue} ${opp.eligibility}`.toLowerCase();
@@ -51,18 +84,44 @@ export function OpportunitiesPage({
       }
       return true;
     });
-  }, [opportunities, sportFilter, categoryFilter, areaFilter, feeFilter, searchQuery]);
+  }, [
+    opportunities,
+    sportFilter,
+    categoryFilter,
+    areaFilter,
+    feeFilter,
+    verificationFilter,
+    searchQuery,
+  ]);
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setSportFilter('All');
+    setCategoryFilter('All');
+    setAreaFilter('All');
+    setFeeFilter('All');
+    setVerificationFilter('all');
+  };
 
   const getAppForOpp = (oppId: string) =>
     applications.find((a) => a.opportunityId === oppId);
 
   const handleAction = async (opp: Opportunity, targetStatus: 'saved' | 'applied') => {
     if (!firebaseUser) {
+      showToast('info', 'Sign in or create a free athlete account to save or apply.');
       onNavigate('auth');
       return;
     }
     if (!isEmailVerified) {
-      setFeedback('Please verify your email address in Account Settings before saving or applying.');
+      const msg = 'Please verify your email address in your Account panel before saving or applying.';
+      setFeedback(msg);
+      showToast('error', msg);
+      return;
+    }
+    if (isSuspended) {
+      const msg = 'Your SportBridge AI account is currently suspended and cannot save or apply to opportunities.';
+      setFeedback(msg);
+      showToast('error', msg);
       return;
     }
 
@@ -72,7 +131,9 @@ export function OpportunitiesPage({
     try {
       if (targetStatus === 'saved' && existing?.status === 'saved') {
         await removeSavedApplication(existing.id);
-        setFeedback(`Removed "${opp.eventName}" from saved opportunities.`);
+        const msg = `Removed "${opp.eventName}" from saved opportunities.`;
+        setFeedback(msg);
+        showToast('info', msg);
       } else {
         await upsertApplication({
           athleteId: firebaseUser.uid,
@@ -82,14 +143,17 @@ export function OpportunitiesPage({
           status: targetStatus,
           existingApp: existing,
         });
-        setFeedback(
+        const msg =
           targetStatus === 'applied'
             ? `Application submitted for "${opp.eventName}". Track status in your Athlete Dashboard.`
-            : `Saved "${opp.eventName}" to your shortlist.`
-        );
+            : `Saved "${opp.eventName}" to your shortlist.`;
+        setFeedback(msg);
+        showToast('success', msg);
       }
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Unable to update application.');
+      const errMsg = err instanceof Error ? err.message : 'Unable to update application.';
+      setFeedback(errMsg);
+      showToast('error', errMsg);
     } finally {
       setBusyId(null);
     }
@@ -107,10 +171,10 @@ export function OpportunitiesPage({
               Sports Opportunities in Ahmedabad
             </h1>
             <p className="mt-2 text-sm text-slate-600 max-w-2xl">
-              Save upcoming trials, submit applications, and track your status. Demonstration events are clearly labelled so real verified events are never mixed with sample placeholders.
+              Save upcoming Football and Athletics trials, submit applications, and track your status. Admin Verified events are strictly distinguished from unverified submissions.
             </p>
           </div>
-          {firebaseUser && (
+          {firebaseUser ? (
             <button
               type="button"
               onClick={() => onNavigate('dashboard')}
@@ -118,57 +182,66 @@ export function OpportunitiesPage({
             >
               Track My Applications ({applications.length})
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate('auth')}
+              className="px-4 py-2 bg-[#0B162C] text-white text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+            >
+              Post Opportunity / Apply
+            </button>
           )}
         </div>
 
         {/* Filter Controls */}
-        <div className="mt-6 bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="relative lg:col-span-2">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search event, organiser, or venue..."
-              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B162C]"
-            />
-          </div>
+        <div className="mt-6 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div className="relative lg:col-span-2">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search opportunities"
+                placeholder="Search event, organiser, or venue..."
+                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B162C]"
+              />
+            </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            {(['All', 'Football', 'Athletics'] as const).map((sp) => (
-              <button
-                key={sp}
-                type="button"
-                onClick={() => setSportFilter(sp)}
-                className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                  sportFilter === sp ? 'bg-white text-[#0B162C] shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                {sp}
-              </button>
-            ))}
-          </div>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              {(['All', 'Football', 'Athletics'] as const).map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => setSportFilter(sp)}
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    sportFilter === sp ? 'bg-white text-[#0B162C] shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  {sp}
+                </button>
+              ))}
+            </div>
 
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by opportunity category"
-            className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-          >
-            <option value="All">All Categories</option>
-            {OPPORTUNITY_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by opportunity category"
+              className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+            >
+              <option value="All">All Categories</option>
+              {OPPORTUNITY_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
 
-          <div className="flex gap-2">
             <select
               value={areaFilter}
               onChange={(e) => setAreaFilter(e.target.value)}
               aria-label="Filter by area"
-              className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
             >
               <option value="All">All Areas</option>
               {AHMEDABAD_AREAS.map((area) => (
@@ -177,16 +250,44 @@ export function OpportunitiesPage({
                 </option>
               ))}
             </select>
+
+            <div className="flex gap-2">
+              <select
+                value={verificationFilter}
+                onChange={(e) =>
+                  setVerificationFilter(e.target.value as 'all' | 'verified' | 'unverified')
+                }
+                aria-label="Filter by verification status"
+                className="flex-1 px-2.5 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="all">All Statuses</option>
+                <option value="verified">Verified Only</option>
+                <option value="unverified">Unverified</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setFeeFilter((f) => (f === 'All' ? 'Free' : 'All'))}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer whitespace-nowrap ${
+                  feeFilter === 'Free'
+                    ? 'bg-[#0B162C] text-white border-[#0B162C]'
+                    : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                Free Only
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
+            <span className="tabular-nums">
+              Showing {filtered.length} of {opportunities.length} opportunities
+            </span>
             <button
               type="button"
-              onClick={() => setFeeFilter((f) => (f === 'All' ? 'Free' : 'All'))}
-              className={`px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer whitespace-nowrap ${
-                feeFilter === 'Free'
-                  ? 'bg-[#0B162C] text-white border-[#0B162C]'
-                  : 'bg-white text-slate-700 border-slate-300'
-              }`}
+              onClick={resetFilters}
+              className="font-semibold text-[#0B162C] hover:underline cursor-pointer"
             >
-              Free Only
+              Reset Filters
             </button>
           </div>
         </div>
@@ -197,19 +298,84 @@ export function OpportunitiesPage({
           </div>
         )}
 
+        {catalogError && (
+          <div className="mt-6 p-4 rounded-xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-900">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>{catalogError}</span>
+            </span>
+            {onRetryCatalog && (
+              <button
+                type="button"
+                onClick={onRetryCatalog}
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-rose-300 rounded-md font-semibold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Opportunities List */}
-        {filtered.length === 0 ? (
+        {loadingCatalog ? (
+          <div className="mt-8 bg-white border border-slate-200 rounded-xl p-10 flex items-center justify-center gap-2.5 text-sm text-slate-600">
+            <Loader2 className="w-5 h-5 animate-spin text-[#047857]" />
+            <span>Loading competitions and trials from Cloud Firestore...</span>
+          </div>
+        ) : opportunities.length === 0 ? (
+          <div className="mt-8 bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#047857] uppercase tracking-wider">
+              <Database className="w-4 h-4" />
+              <span>Database Empty · Zero Fabricated Events</span>
+            </div>
+            <h2 className="text-xl font-bold text-[#0B162C]">
+              No trials, camps, or scholarships are currently published
+            </h2>
+            <p className="text-sm text-slate-600 max-w-xl mx-auto">
+              SportBridge AI does not invent competitions or scholarships. Verified academies and organisers can publish real Ahmedabad events and trials from their Partner Dashboard.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('auth')}
+                className="px-5 py-2.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
+              >
+                Submit an Event / Trial
+              </button>
+              {!samplePreviewMode && onEnableSamplePreview && (
+                <button
+                  type="button"
+                  onClick={onEnableSamplePreview}
+                  className="px-5 py-2.5 border border-slate-300 bg-white text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Open Demo Data Management
+                </button>
+              )}
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="mt-8 bg-white border border-slate-200 rounded-xl p-10 text-center">
             <h2 className="text-lg font-bold text-[#0B162C]">No matching opportunities found</h2>
             <p className="mt-2 text-sm text-slate-600">
-              Try resetting your category or area filters to view all active Ahmedabad listings.
+              Try resetting your category, locality, or verification filters to view all active Ahmedabad listings.
             </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-4 px-4 py-2 bg-[#0B162C] text-white text-sm font-semibold rounded-lg cursor-pointer"
+            >
+              Reset Filters
+            </button>
           </div>
         ) : (
           <div className="mt-8 space-y-5">
             {filtered.map((opp) => {
               const app = getAppForOpp(opp.id);
-              const isApplied = app?.status === 'applied' || app?.status === 'shortlisted' || app?.status === 'accepted';
+              const isApplied =
+                app?.status === 'applied' ||
+                app?.status === 'shortlisted' ||
+                app?.status === 'accepted';
               const isSaved = app?.status === 'saved';
 
               return (
@@ -224,20 +390,12 @@ export function OpportunitiesPage({
                       <span>{opp.category}</span>
                       <span aria-hidden="true">·</span>
                       <span>{opp.organiser}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          opp.verificationStatus === 'verified'
-                            ? 'text-[#047857] font-semibold'
-                            : 'text-amber-700 font-medium'
-                        }
-                      >
-                        {opp.verificationStatus === 'verified'
-                          ? 'Verified Event'
-                          : opp.isSampleDemo
-                            ? 'Sample Demo Data (Not a Real Live Trial)'
-                            : 'Pending Verification'}
-                      </span>
+                      <VerificationBadge
+                        status={opp.verificationStatus}
+                        isSampleDemo={opp.isSampleDemo}
+                        isDemo={opp.isDemo}
+                        dataType={opp.dataType}
+                      />
                     </div>
 
                     <h2 className="text-xl font-bold text-[#0B162C]">{opp.eventName}</h2>
@@ -256,7 +414,8 @@ export function OpportunitiesPage({
                     </div>
 
                     <p className="text-xs text-slate-700">
-                      <span className="font-semibold text-[#0B162C]">Eligibility:</span> {opp.eligibility}
+                      <span className="font-semibold text-[#0B162C]">Eligibility:</span>{' '}
+                      {opp.eligibility}
                     </p>
                     <p className="text-xs text-slate-600">
                       <span className="font-semibold text-[#0B162C]">Application Instructions:</span>{' '}
