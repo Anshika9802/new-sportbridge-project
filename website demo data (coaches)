@@ -1,0 +1,10 @@
+{
+  "id": "COA001",
+  "type": "coach",
+  "name": "Demo Coach 1",
+  "sport": "Athletics",
+  "city": "Ahmedabad",
+  "skillLevel": "Beginner",
+  "budget": 1500,
+  "dataType": "demo"
+}
