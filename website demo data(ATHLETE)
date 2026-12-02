@@ -1,0 +1,11 @@
+{
+  "id": "ATH001",
+  "type": "athlete",
+  "name": "Demo Athlete 1",
+  "sport": "Football",
+  "age": 18,
+  "city": "Ahmedabad",
+  "skillLevel": "Intermediate",
+  "budget": 3000,
+  "dataType": "demo"
+}
