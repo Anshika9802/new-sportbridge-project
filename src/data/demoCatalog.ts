@@ -1,11 +1,13 @@
 import type { AthleteProfile, CoachOrAcademy, Facility, Opportunity } from '../types/sportbridge';
 
-export const HERO_IMAGE = '/src/assets/images/hero_ahmedabad_sports_1796108156883.jpg';
-export const FOOTBALL_COACHING_IMAGE = '/src/assets/images/football_academy_pitch_1796108156957.jpg';
-export const ATHLETICS_SPRINT_IMAGE = '/src/assets/images/athletics_track_sprint_1796108158290.jpg';
-export const FACILITY_FOOTBALL_IMAGE = '/src/assets/images/facility_football_turf_1796108158304.jpg';
-export const FACILITY_ATHLETICS_IMAGE = '/src/assets/images/facility_athletics_stadium_1796108159817.jpg';
-export const COACH_PORTRAIT_IMAGE = '/src/assets/images/coach_portrait_session_1796108158291.jpg';
+const IMAGE_BASE = `${import.meta.env.BASE_URL}src/assets/images/`;
+
+export const HERO_IMAGE = `${IMAGE_BASE}hero_ahmedabad_sports_1796108156883.jpg`;
+export const FOOTBALL_COACHING_IMAGE = `${IMAGE_BASE}football_academy_pitch_1796108156957.jpg`;
+export const ATHLETICS_SPRINT_IMAGE = `${IMAGE_BASE}athletics_track_sprint_1796108158290.jpg`;
+export const FACILITY_FOOTBALL_IMAGE = `${IMAGE_BASE}facility_football_turf_1796108158304.jpg`;
+export const FACILITY_ATHLETICS_IMAGE = `${IMAGE_BASE}facility_athletics_stadium_1796108159817.jpg`;
+export const COACH_PORTRAIT_IMAGE = `${IMAGE_BASE}coach_portrait_session_1796108158291.jpg`;
 
 // Approximate coordinates for Ahmedabad neighbourhoods to power real distance filtering
 export const AHMEDABAD_COORDS: Record<string, { lat: number; lng: number }> = {
