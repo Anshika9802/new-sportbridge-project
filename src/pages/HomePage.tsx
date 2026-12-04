@@ -1,16 +1,21 @@
 import {
   AlertCircle,
   ArrowRight,
+  Award,
+  Building2,
   CheckCircle2,
   Compass,
   Database,
+  FlaskConical,
   Loader2,
   MapPin,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Trophy,
+  UserCheck,
   UserPlus,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { ListingMedia } from '../components/ListingMedia';
@@ -20,12 +25,27 @@ import {
   FOOTBALL_COACHING_IMAGE,
   HERO_IMAGE,
 } from '../data/demoCatalog';
-import type { AppRoute, CoachOrAcademy, Facility, Opportunity } from '../types/sportbridge';
+import { matchesOpportunityGroup, type OpportunityGroupFilter } from './OpportunitiesPage';
+import type {
+  AppRoute,
+  AthleteProfile,
+  CoachOrAcademy,
+  Facility,
+  Opportunity,
+} from '../types/sportbridge';
+import { resolveAssetUrl } from '../utils/assetUrl';
+
+export interface DirectoryPresetOptions {
+  sport?: 'All' | 'Football' | 'Athletics';
+  category?: string;
+  oppGroup?: OpportunityGroupFilter;
+}
 
 interface HomePageProps {
   coaches: CoachOrAcademy[];
   facilities: Facility[];
   opportunities: Opportunity[];
+  athleteProfiles: AthleteProfile[];
   loadingCatalog: boolean;
   catalogError: string;
   samplePreviewMode: boolean;
@@ -33,6 +53,7 @@ interface HomePageProps {
   onRetryCatalog: () => void;
   onNavigate: (route: AppRoute) => void;
   onSelectSportQuickFilter: (route: AppRoute, sport: 'Football' | 'Athletics') => void;
+  onOpenDirectoryPreset?: (route: AppRoute, options?: DirectoryPresetOptions) => void;
 }
 
 const HOW_IT_WORKS = [
@@ -125,6 +146,7 @@ export function HomePage({
   coaches,
   facilities,
   opportunities,
+  athleteProfiles,
   loadingCatalog,
   catalogError,
   samplePreviewMode,
@@ -132,10 +154,112 @@ export function HomePage({
   onRetryCatalog,
   onNavigate,
   onSelectSportQuickFilter,
+  onOpenDirectoryPreset,
 }: HomePageProps) {
   const featuredCoaches = coaches.slice(0, 3);
   const nearbyFacilities = facilities.slice(0, 3);
   const upcomingOpportunities = opportunities.slice(0, 3);
+  const featuredAthletes = athleteProfiles.slice(0, 3);
+
+  const footballAcademiesCount = coaches.filter(
+    (c) => c.sport === 'Football' && c.listingType === 'academy'
+  ).length;
+  const footballCoachesCount = coaches.filter(
+    (c) => c.sport === 'Football' && c.listingType === 'coach'
+  ).length;
+  const footballFacilitiesCount = facilities.filter((f) => f.sport === 'Football').length;
+  const athleticsCoachesCount = coaches.filter(
+    (c) => c.sport === 'Athletics' && c.listingType === 'coach'
+  ).length;
+  const athleticsFacilitiesCount = facilities.filter((f) => f.sport === 'Athletics').length;
+  const competitionsTrialsCount = opportunities.filter((o) =>
+    matchesOpportunityGroup(o, 'competitions_trials')
+  ).length;
+  const scholarshipsCampsCount = opportunities.filter((o) =>
+    matchesOpportunityGroup(o, 'scholarships_camps')
+  ).length;
+  const athleteProfilesCount = athleteProfiles.length;
+  const totalDisplayedRecords = coaches.length + facilities.length + opportunities.length + athleteProfilesCount;
+
+  const eightCategoryCards = [
+    {
+      title: 'Football Academies',
+      count: footballAcademiesCount,
+      subtitle: 'Grassroots & AIFF-pathway academy centres',
+      icon: Building2,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('coaching', { sport: 'Football', category: 'type:academy' })
+          : onSelectSportQuickFilter('coaching', 'Football'),
+    },
+    {
+      title: 'Football Coaches',
+      count: footballCoachesCount,
+      subtitle: 'Independent technical, tactical & GK specialists',
+      icon: Users,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('coaching', { sport: 'Football', category: 'type:coach' })
+          : onSelectSportQuickFilter('coaching', 'Football'),
+    },
+    {
+      title: 'Football Facilities',
+      count: footballFacilitiesCount,
+      subtitle: 'FIFA-turf grounds & floodlit 11v11 arenas',
+      icon: MapPin,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('facilities', { sport: 'Football' })
+          : onNavigate('facilities'),
+    },
+    {
+      title: 'Athletics Coaches',
+      count: athleticsCoachesCount,
+      subtitle: 'Sprint mechanics, distance & field coaches',
+      icon: Users,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('coaching', { sport: 'Athletics', category: 'type:coach' })
+          : onSelectSportQuickFilter('coaching', 'Athletics'),
+    },
+    {
+      title: 'Athletics Facilities',
+      count: athleticsFacilitiesCount,
+      subtitle: '400m synthetic tracks & municipal stadiums',
+      icon: MapPin,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('facilities', { sport: 'Athletics' })
+          : onNavigate('facilities'),
+    },
+    {
+      title: 'Competitions & Trials',
+      count: competitionsTrialsCount,
+      subtitle: 'District trials, open meets & league tournaments',
+      icon: Trophy,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('opportunities', { sport: 'All', oppGroup: 'competitions_trials' })
+          : onNavigate('opportunities'),
+    },
+    {
+      title: 'Scholarships & Training Camps',
+      count: scholarshipsCampsCount,
+      subtitle: 'Fee waivers, high-performance camps & talent ID',
+      icon: Award,
+      onClick: () =>
+        onOpenDirectoryPreset
+          ? onOpenDirectoryPreset('opportunities', { sport: 'All', oppGroup: 'scholarships_camps' })
+          : onNavigate('opportunities'),
+    },
+    {
+      title: 'Athlete Profiles',
+      count: athleteProfilesCount,
+      subtitle: 'Fictional Ahmedabad athlete talent profiles',
+      icon: UserCheck,
+      onClick: () => onNavigate('athletes'),
+    },
+  ];
 
   return (
     <main>
@@ -177,7 +301,7 @@ export function HomePage({
             <div className="lg:col-span-6">
               <div className="relative h-72 sm:h-96 lg:h-full min-h-[340px] rounded-xl overflow-hidden border border-white/10">
                 <img
-                  src={HERO_IMAGE}
+                  src={resolveAssetUrl(HERO_IMAGE)}
                   alt="Football players and track sprinters training at an Ahmedabad stadium"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
@@ -199,7 +323,7 @@ export function HomePage({
           </div>
 
           {/* Summary Metrics Strip */}
-          <div className="mt-10 pt-8 border-t border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="mt-10 pt-8 border-t border-white/10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
             <div>
               <p className="font-mono-tabular text-2xl font-bold text-white tabular-nums">
                 {loadingCatalog ? '—' : coaches.length}
@@ -213,7 +337,7 @@ export function HomePage({
                 {loadingCatalog ? '—' : facilities.length}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Ahmedabad Grounds & Tracks
+                Ahmedabad Grounds &amp; Tracks
               </p>
             </div>
             <div>
@@ -221,7 +345,15 @@ export function HomePage({
                 {loadingCatalog ? '—' : opportunities.length}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Active Trials & Competitions
+                Trials, Camps &amp; Scholarships
+              </p>
+            </div>
+            <div>
+              <p className="font-mono-tabular text-2xl font-bold text-white tabular-nums">
+                {loadingCatalog ? '—' : athleteProfilesCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Sample Athlete Profiles
               </p>
             </div>
             <div>
@@ -341,6 +473,69 @@ export function HomePage({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* 8-Category Demo Explorer */}
+          <div className="mt-12 pt-10 border-t border-slate-200">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
+                    Explore All 8 Categories
+                  </p>
+                  {samplePreviewMode && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 bg-amber-100 text-amber-950 text-[11px] font-bold">
+                      <FlaskConical className="w-3 h-3 text-amber-800" />
+                      <span>DEMO · {totalDisplayedRecords} RECORDS</span>
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#0B162C]">
+                  Browse Every Football &amp; Athletics Category
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 max-w-md">
+                Click any category card below to inspect all sample records in read-only Public Demo Mode alongside any verified listings.
+              </p>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {eightCategoryCards.map((cat) => {
+                const Icon = cat.icon;
+                return (
+                  <button
+                    key={cat.title}
+                    type="button"
+                    onClick={cat.onClick}
+                    className="text-left bg-[#F8FAFC] hover:bg-white border border-slate-200 hover:border-[#0B162C] rounded-xl p-5 transition-colors flex flex-col justify-between gap-4 cursor-pointer"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#0B162C] text-[#00E676]">
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {samplePreviewMode && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300 bg-amber-100 text-amber-950 text-[10px] font-bold">
+                              DEMO
+                            </span>
+                          )}
+                          <span className="font-mono-tabular text-xl font-bold text-[#0B162C] tabular-nums">
+                            {cat.count}
+                          </span>
+                        </div>
+                      </div>
+                      <h4 className="mt-3 text-base font-bold text-[#0B162C]">{cat.title}</h4>
+                      <p className="mt-1 text-xs text-slate-600 leading-relaxed">{cat.subtitle}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#047857]">
+                      <span>Explore Category</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -659,6 +854,94 @@ export function HomePage({
                       className="px-3.5 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
                     >
                       View & Apply
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* D2. Sample Athlete Profiles Showcase */}
+      <section className="py-16 bg-[#F8FAFC] border-b border-slate-200">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
+                  Ahmedabad Grassroots Talent Showcase
+                </p>
+                {samplePreviewMode && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 bg-amber-100 text-amber-950 text-[11px] font-bold">
+                    <FlaskConical className="w-3 h-3 text-amber-800" />
+                    <span>DEMO · READ-ONLY</span>
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold text-[#0B162C]">
+                Sample Athlete Profiles ({athleteProfiles.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('athletes')}
+              className="text-sm font-semibold text-[#0B162C] hover:text-[#047857] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <span>View All {athleteProfiles.length} Athlete Profiles</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {featuredAthletes.length === 0 ? (
+            <EmptyDatabaseCard
+              title="Public Demo Athlete Profiles are hidden"
+              description="Live athlete profiles remain private to their owners. Turn Public Demo Mode ON in the top banner to inspect all 15 fictional Ahmedabad Football and Athletics athlete profiles."
+              ctaLabel="Browse Athlete Profiles"
+              onCta={() => onNavigate('athletes')}
+              samplePreviewMode={samplePreviewMode}
+              onEnableSamplePreview={onEnableSamplePreview}
+            />
+          ) : (
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {featuredAthletes.map((athlete) => (
+                <div
+                  key={athlete.id || athlete.userId}
+                  className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        {athlete.preferredSport} · Age {athlete.age}
+                      </span>
+                      <VerificationBadge
+                        status="sample_demo"
+                        isDemo={Boolean(athlete.isDemo ?? true)}
+                        dataType={athlete.dataType || 'DEMO'}
+                        compact
+                      />
+                    </div>
+                    <h3 className="mt-2 text-lg font-bold text-[#0B162C]">{athlete.fullName}</h3>
+                    <p className="mt-1 text-xs text-slate-600 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{athlete.area}, Ahmedabad</span>
+                    </p>
+                    <p className="mt-3 text-xs text-slate-700 leading-relaxed line-clamp-2">
+                      <span className="font-semibold text-[#0B162C]">Goals: </span>
+                      {athlete.trainingGoals}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="font-mono-tabular font-bold text-[#0B162C] tabular-nums">
+                      ₹{athlete.monthlyBudget.toLocaleString('en-IN')}/mo budget
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('athletes')}
+                      className="font-semibold text-[#047857] hover:text-[#0B162C] cursor-pointer"
+                    >
+                      Inspect Profile
                     </button>
                   </div>
                 </div>

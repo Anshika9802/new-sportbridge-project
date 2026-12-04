@@ -27,10 +27,28 @@ import {
   type Opportunity,
 } from '../types/sportbridge';
 
+export type OpportunityGroupFilter = 'All' | 'competitions_trials' | 'scholarships_camps';
+
+export function matchesOpportunityGroup(
+  opp: Opportunity,
+  groupFilter: OpportunityGroupFilter
+): boolean {
+  if (groupFilter === 'All') return true;
+  if (groupFilter === 'competitions_trials') {
+    return opp.category === 'Competition' || opp.category === 'Trial' || opp.category === 'Tournament';
+  }
+  return (
+    opp.category === 'Scholarship' ||
+    opp.category === 'Camp' ||
+    opp.category === 'Talent Identification'
+  );
+}
+
 interface OpportunitiesPageProps {
   opportunities: Opportunity[];
   applications: Application[];
   initialSportFilter?: 'All' | 'Football' | 'Athletics';
+  initialGroupFilter?: OpportunityGroupFilter;
   loadingCatalog?: boolean;
   catalogError?: string;
   samplePreviewMode?: boolean;
@@ -43,6 +61,7 @@ export function OpportunitiesPage({
   opportunities,
   applications,
   initialSportFilter = 'All',
+  initialGroupFilter = 'All',
   loadingCatalog = false,
   catalogError = '',
   samplePreviewMode = false,
@@ -55,6 +74,7 @@ export function OpportunitiesPage({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sportFilter, setSportFilter] = useState<'All' | 'Football' | 'Athletics'>(initialSportFilter);
+  const [groupFilter, setGroupFilter] = useState<OpportunityGroupFilter>(initialGroupFilter);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [areaFilter, setAreaFilter] = useState('All');
   const [feeFilter, setFeeFilter] = useState<'All' | 'Free'>('All');
@@ -68,9 +88,24 @@ export function OpportunitiesPage({
     setSportFilter(initialSportFilter);
   }, [initialSportFilter]);
 
+  useEffect(() => {
+    setGroupFilter(initialGroupFilter);
+  }, [initialGroupFilter]);
+
+  const competitionsTrialsCount = useMemo(
+    () => opportunities.filter((o) => matchesOpportunityGroup(o, 'competitions_trials')).length,
+    [opportunities]
+  );
+
+  const scholarshipsCampsCount = useMemo(
+    () => opportunities.filter((o) => matchesOpportunityGroup(o, 'scholarships_camps')).length,
+    [opportunities]
+  );
+
   const filtered = useMemo(() => {
     return opportunities.filter((opp) => {
       if (sportFilter !== 'All' && opp.sport !== sportFilter) return false;
+      if (!matchesOpportunityGroup(opp, groupFilter)) return false;
       if (categoryFilter !== 'All' && opp.category !== categoryFilter) return false;
       if (areaFilter !== 'All' && opp.area !== areaFilter) return false;
       if (feeFilter === 'Free' && opp.feeAmount > 0) return false;
@@ -87,6 +122,7 @@ export function OpportunitiesPage({
   }, [
     opportunities,
     sportFilter,
+    groupFilter,
     categoryFilter,
     areaFilter,
     feeFilter,
@@ -97,6 +133,7 @@ export function OpportunitiesPage({
   const resetFilters = () => {
     setSearchQuery('');
     setSportFilter('All');
+    setGroupFilter('All');
     setCategoryFilter('All');
     setAreaFilter('All');
     setFeeFilter('All');
@@ -276,6 +313,39 @@ export function OpportunitiesPage({
                 Free Only
               </button>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {[
+              {
+                id: 'All' as OpportunityGroupFilter,
+                label: `All Opportunities (${opportunities.length})`,
+              },
+              {
+                id: 'competitions_trials' as OpportunityGroupFilter,
+                label: `Competitions & Trials (${competitionsTrialsCount})`,
+              },
+              {
+                id: 'scholarships_camps' as OpportunityGroupFilter,
+                label: `Scholarships & Training Camps (${scholarshipsCampsCount})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setGroupFilter(tab.id);
+                  setCategoryFilter('All');
+                }}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  groupFilter === tab.id
+                    ? 'bg-[#0B162C] text-white border-[#0B162C]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">

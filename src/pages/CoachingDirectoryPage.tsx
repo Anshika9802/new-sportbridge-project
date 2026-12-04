@@ -30,6 +30,7 @@ import {
 interface CoachingDirectoryPageProps {
   coaches: CoachOrAcademy[];
   initialSportFilter?: 'All' | 'Football' | 'Athletics';
+  initialCategoryFilter?: string;
   loadingCatalog?: boolean;
   catalogError?: string;
   samplePreviewMode?: boolean;
@@ -76,6 +77,7 @@ function matchesCoachingCategory(item: CoachOrAcademy, categoryFilter: string): 
 export function CoachingDirectoryPage({
   coaches,
   initialSportFilter = 'All',
+  initialCategoryFilter = 'All',
   loadingCatalog = false,
   catalogError = '',
   samplePreviewMode = false,
@@ -91,7 +93,7 @@ export function CoachingDirectoryPage({
   const [experienceFilter, setExperienceFilter] = useState<string>('All');
   const [maxFee, setMaxFee] = useState<number>(0);
   const [timingFilter, setTimingFilter] = useState<string>('All');
-  const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [categoryFilter, setCategoryFilter] = useState<string>(initialCategoryFilter);
   const [verificationFilter, setVerificationFilter] = useState<'all' | 'verified' | 'unverified'>('all');
 
   const [selectedListing, setSelectedListing] = useState<CoachOrAcademy | null>(null);
@@ -101,6 +103,10 @@ export function CoachingDirectoryPage({
   useEffect(() => {
     setSportFilter(initialSportFilter);
   }, [initialSportFilter]);
+
+  useEffect(() => {
+    setCategoryFilter(initialCategoryFilter);
+  }, [initialCategoryFilter]);
 
   useEffect(() => {
     if (!selectedListing) return;

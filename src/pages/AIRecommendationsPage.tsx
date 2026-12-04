@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Database, Loader2, MapPin, Sparkles } from 'lucide-react';
 import { EnquiryModal } from '../components/EnquiryModal';
 import { SportBridgeAssistant } from '../components/SportBridgeAssistant';
 import { VerificationBadge } from '../components/VerificationBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { computeGroundedRecommendations, type GroundedAthleteInput } from '../utils/aiMatcher';
 import {
   AHMEDABAD_AREAS,
   EXPERIENCE_LEVELS,
@@ -26,6 +27,7 @@ interface AIRecommendationsPageProps {
   coaches: CoachOrAcademy[];
   facilities: Facility[];
   opportunities: Opportunity[];
+  initialPreset?: Partial<GroundedAthleteInput> | null;
   loadingCatalog?: boolean;
   samplePreviewMode?: boolean;
   onEnableSamplePreview?: () => void;
@@ -36,6 +38,7 @@ export function AIRecommendationsPage({
   coaches,
   facilities,
   opportunities,
+  initialPreset = null,
   loadingCatalog = false,
   samplePreviewMode = false,
   onEnableSamplePreview,
@@ -44,23 +47,42 @@ export function AIRecommendationsPage({
   const { athleteProfile } = useAuth();
   const { showToast } = useToast();
 
-  const [sport, setSport] = useState<SportType>(athleteProfile?.preferredSport || 'Football');
-  const [area, setArea] = useState<string>(athleteProfile?.area || 'Navrangpura');
-  const [age, setAge] = useState<number>(athleteProfile?.age || 17);
+  const [sport, setSport] = useState<SportType>(
+    initialPreset?.preferredSport || athleteProfile?.preferredSport || 'Football'
+  );
+  const [area, setArea] = useState<string>(
+    initialPreset?.area || athleteProfile?.area || 'Navrangpura'
+  );
+  const [age, setAge] = useState<number>(initialPreset?.age || athleteProfile?.age || 17);
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(
-    athleteProfile?.experienceLevel || 'Intermediate'
+    initialPreset?.experienceLevel || athleteProfile?.experienceLevel || 'Intermediate'
   );
   const [skillLevel, setSkillLevel] = useState<SkillLevel>(
-    athleteProfile?.skillLevel || 'Club Level'
+    initialPreset?.skillLevel || athleteProfile?.skillLevel || 'Club Level'
   );
-  const [monthlyBudget, setMonthlyBudget] = useState<number>(athleteProfile?.monthlyBudget ?? 2000);
+  const [monthlyBudget, setMonthlyBudget] = useState<number>(
+    initialPreset?.monthlyBudget ?? athleteProfile?.monthlyBudget ?? 2000
+  );
   const [preferredTimings, setPreferredTimings] = useState<PreferredTiming>(
-    athleteProfile?.preferredTimings || 'Evening (4:30–7:00 PM)'
+    initialPreset?.preferredTimings || athleteProfile?.preferredTimings || 'Evening (4:30–7:00 PM)'
   );
   const [trainingGoals, setTrainingGoals] = useState<string>(
-    athleteProfile?.trainingGoals ||
+    initialPreset?.trainingGoals ||
+      athleteProfile?.trainingGoals ||
       'Improve ball control, tactical awareness, and prepare for district selection trials.'
   );
+
+  useEffect(() => {
+    if (!initialPreset) return;
+    if (initialPreset.preferredSport) setSport(initialPreset.preferredSport);
+    if (initialPreset.area) setArea(initialPreset.area);
+    if (typeof initialPreset.age === 'number') setAge(initialPreset.age);
+    if (initialPreset.experienceLevel) setExperienceLevel(initialPreset.experienceLevel);
+    if (initialPreset.skillLevel) setSkillLevel(initialPreset.skillLevel);
+    if (typeof initialPreset.monthlyBudget === 'number') setMonthlyBudget(initialPreset.monthlyBudget);
+    if (initialPreset.preferredTimings) setPreferredTimings(initialPreset.preferredTimings);
+    if (initialPreset.trainingGoals) setTrainingGoals(initialPreset.trainingGoals);
+  }, [initialPreset]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -98,7 +120,7 @@ export function AIRecommendationsPage({
         summary:
           'No coaches, academies, facilities, or opportunities exist in the active database yet. SportBridge AI never generates fictional providers or trials.',
         insufficientDataNote:
-          'Partners can submit real Ahmedabad Football and Athletics listings, or an administrator can switch Demo Mode ON in Demo Data Management to test AI matching.',
+          'Partners can submit real Ahmedabad Football and Athletics listings, or turn Public Demo Mode ON to preview the sample catalog.',
         recommendedCoaches: [],
         recommendedFacilities: [],
         recommendedOpportunities: [],
@@ -107,23 +129,25 @@ export function AIRecommendationsPage({
       return;
     }
 
+    const athleteInput: GroundedAthleteInput = {
+      fullName: initialPreset?.fullName || athleteProfile?.fullName || 'Ahmedabad Athlete',
+      age,
+      area,
+      preferredSport: sport,
+      experienceLevel,
+      skillLevel,
+      trainingGoals: trainingGoals.trim(),
+      monthlyBudget,
+      preferredTimings,
+    };
+
     setLoading(true);
     try {
-      const resp = await fetch('/api/ai/recommend', {
+      const resp = await fetch('./api/ai/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          athlete: {
-            fullName: athleteProfile?.fullName || 'Ahmedabad Athlete',
-            age,
-            area,
-            preferredSport: sport,
-            experienceLevel,
-            skillLevel,
-            trainingGoals: trainingGoals.trim(),
-            monthlyBudget,
-            preferredTimings,
-          },
+          athlete: athleteInput,
           catalog: {
             coachesAndAcademies: coaches.map((c) => ({
               id: c.id,
@@ -182,16 +206,29 @@ export function AIRecommendationsPage({
         }),
       });
 
-      const data = (await resp.json()) as AIRecommendationResponse & { error?: string };
-      if (!resp.ok) {
-        throw new Error(data.error || 'Failed to compute AI recommendations.');
+      const contentType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !contentType.includes('application/json')) {
+        const localMatch = computeGroundedRecommendations(athleteInput, {
+          coaches,
+          facilities,
+          opportunities,
+        });
+        setResult(localMatch);
+        showToast('success', 'Personalised recommendations matched against active catalog records.');
+        return;
       }
+
+      const data = (await resp.json()) as AIRecommendationResponse & { error?: string };
       setResult(data);
       showToast('success', 'Personalised AI recommendations updated from database records.');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to generate recommendations.';
-      setError(msg);
-      showToast('error', msg);
+    } catch {
+      const localMatch = computeGroundedRecommendations(athleteInput, {
+        coaches,
+        facilities,
+        opportunities,
+      });
+      setResult(localMatch);
+      showToast('success', 'Personalised recommendations matched against active catalog records.');
     } finally {
       setLoading(false);
     }

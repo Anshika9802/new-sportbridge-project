@@ -358,6 +358,35 @@ export async function listAllAthleteProfilesAdmin(): Promise<AthleteProfile[]> {
   }
 }
 
+export function subscribePublicDemoAthleteProfiles(
+  onData: (items: AthleteProfile[]) => void,
+  onError?: (errMsg: string) => void
+): Unsubscribe {
+  const path = 'athleteProfiles';
+  const q = query(
+    collection(db, path),
+    where('isDemo', '==', true),
+    where('dataType', '==', 'DEMO')
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ ...(d.data() as AthleteProfile), id: d.id }))
+        .filter((item) => item.isDemo === true && item.dataType === 'DEMO');
+      onData(rows);
+    },
+    (err) => {
+      console.error('Firestore Error on public demo athleteProfiles:', err);
+      if (onError) {
+        onError(err instanceof Error ? err.message : 'Unable to load sample athlete profiles.');
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Public & Role-Scoped Catalog Subscriptions (Coaches/Academies, Facilities, Opportunities)
 // ---------------------------------------------------------------------------

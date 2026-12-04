@@ -444,8 +444,14 @@ service cloud.firestore {
     }
 
     match /athleteProfiles/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isBootstrappedAdminEmail() || (isVerifiedUser() && existing().userId == request.auth.uid);
+      allow get: if isValidId(userId) && (
+        (existing().isDemo == true && existing().dataType == 'DEMO') ||
+        isOwner(userId) ||
+        isAdmin()
+      );
+      allow list: if (existing().isDemo == true && existing().dataType == 'DEMO')
+        || isBootstrappedAdminEmail()
+        || (isVerifiedUser() && existing().userId == request.auth.uid);
 
       allow create: if isValidId(userId)
         && isValidAthleteProfile(incoming())
@@ -475,6 +481,8 @@ service cloud.firestore {
           (
             isOwner(userId)
             && isActiveUserAccount()
+            && (!('isDemo' in existing()) || existing().isDemo == false)
+            && (!('dataType' in existing()) || existing().dataType != 'DEMO')
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'age', 'area', 'preferredSport', 'experienceLevel',
               'skillLevel', 'trainingGoals', 'monthlyBudget', 'preferredTimings',
@@ -486,7 +494,12 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(userId) && (
-        isAdmin() || (isOwner(userId) && isActiveUserAccount())
+        isAdmin() || (
+          isOwner(userId)
+          && isActiveUserAccount()
+          && (!('isDemo' in existing()) || existing().isDemo == false)
+          && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+        )
       );
     }
 
@@ -593,6 +606,9 @@ service cloud.firestore {
           (
             existing().ownerId == request.auth.uid
             && isActiveUserAccount()
+            && (!('isDemo' in existing()) || existing().isDemo == false)
+            && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+            && existing().isSampleDemo == false
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().isFeatured == existing().isFeatured
             && incoming().isSampleDemo == existing().isSampleDemo
@@ -607,7 +623,14 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(listingId) && (
-        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid && isActiveUserAccount())
+        isAdmin() || (
+          isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && isActiveUserAccount()
+          && (!('isDemo' in existing()) || existing().isDemo == false)
+          && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+          && existing().isSampleDemo == false
+        )
       );
     }
 
@@ -657,6 +680,9 @@ service cloud.firestore {
           (
             existing().ownerId == request.auth.uid
             && isActiveUserAccount()
+            && (!('isDemo' in existing()) || existing().isDemo == false)
+            && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+            && existing().isSampleDemo == false
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().isSampleDemo == existing().isSampleDemo
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -668,7 +694,14 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(facilityId) && (
-        isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid && isActiveUserAccount())
+        isAdmin() || (
+          isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && isActiveUserAccount()
+          && (!('isDemo' in existing()) || existing().isDemo == false)
+          && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+          && existing().isSampleDemo == false
+        )
       );
     }
 
@@ -718,6 +751,9 @@ service cloud.firestore {
           (
             existing().createdBy == request.auth.uid
             && isActiveUserAccount()
+            && (!('isDemo' in existing()) || existing().isDemo == false)
+            && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+            && existing().isSampleDemo == false
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().isSampleDemo == existing().isSampleDemo
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -729,7 +765,14 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(opportunityId) && (
-        isAdmin() || (isVerifiedUser() && existing().createdBy == request.auth.uid && isActiveUserAccount())
+        isAdmin() || (
+          isVerifiedUser()
+          && existing().createdBy == request.auth.uid
+          && isActiveUserAccount()
+          && (!('isDemo' in existing()) || existing().isDemo == false)
+          && (!('dataType' in existing()) || existing().dataType != 'DEMO')
+          && existing().isSampleDemo == false
+        )
       );
     }
 

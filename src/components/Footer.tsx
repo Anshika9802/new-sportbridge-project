@@ -49,7 +49,16 @@ export function Footer({ onNavigate }: FooterProps) {
                   onClick={() => onNavigate('opportunities')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  Competitions, Trials & Scholarships
+                  Competitions, Trials &amp; Scholarships
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('athletes')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Sample Athlete Profiles
                 </button>
               </li>
               <li>
@@ -58,7 +67,7 @@ export function Footer({ onNavigate }: FooterProps) {
                   onClick={() => onNavigate('ai-match')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  AI Recommendations & Assistant
+                  AI Recommendations &amp; Assistant
                 </button>
               </li>
             </ul>

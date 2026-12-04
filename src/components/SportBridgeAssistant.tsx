@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MessageSquare, Send, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { computeGroundedAssistantReply } from '../utils/aiMatcher';
 import type { CoachOrAcademy, Facility, Opportunity } from '../types/sportbridge';
 
 interface ChatMessage {
@@ -52,7 +53,7 @@ export function SportBridgeAssistant({
     setError('');
 
     try {
-      const resp = await fetch('/api/ai/chat', {
+      const resp = await fetch('./api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -114,17 +115,34 @@ export function SportBridgeAssistant({
         }),
       });
 
-      const data = (await resp.json()) as { reply?: string; error?: string };
-      if (!resp.ok) {
-        throw new Error(data.error || 'Unable to reach SportBridge Assistant.');
+      const contentType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !contentType.includes('application/json')) {
+        const fallbackReply = computeGroundedAssistantReply(queryText, {
+          coaches,
+          facilities,
+          opportunities,
+        });
+        setMessages((prev) => [...prev, { role: 'assistant', text: fallbackReply }]);
+        return;
       }
 
+      const data = (await resp.json()) as { reply?: string; error?: string };
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', text: data.reply || 'No response received.' },
+        {
+          role: 'assistant',
+          text:
+            data.reply ||
+            computeGroundedAssistantReply(queryText, { coaches, facilities, opportunities }),
+        },
       ]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Assistant request failed.');
+    } catch {
+      const fallbackReply = computeGroundedAssistantReply(queryText, {
+        coaches,
+        facilities,
+        opportunities,
+      });
+      setMessages((prev) => [...prev, { role: 'assistant', text: fallbackReply }]);
     } finally {
       setLoading(false);
     }

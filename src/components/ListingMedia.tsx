@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Award, MapPin, ShieldCheck } from 'lucide-react';
+import { resolveAssetUrl } from '../utils/assetUrl';
 
 interface ListingMediaProps {
   src?: string;
@@ -11,12 +12,13 @@ interface ListingMediaProps {
 
 export function ListingMedia({ src, alt, sport, title, className = 'h-48 w-full' }: ListingMediaProps) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveAssetUrl(src);
 
-  if (src && !failed) {
+  if (resolvedSrc && !failed) {
     return (
       <div className={`relative overflow-hidden bg-[#0B162C] ${className}`}>
         <img
-          src={src}
+          src={resolvedSrc}
           alt={alt}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}

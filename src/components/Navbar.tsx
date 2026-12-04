@@ -13,6 +13,7 @@ const NAV_LINKS: Array<{ route: AppRoute; label: string }> = [
   { route: 'coaching', label: 'Find Coaching' },
   { route: 'facilities', label: 'Find Facilities' },
   { route: 'opportunities', label: 'Opportunities' },
+  { route: 'athletes', label: 'Athletes' },
   { route: 'about', label: 'About Us' },
 ];
 

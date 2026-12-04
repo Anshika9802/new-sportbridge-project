@@ -322,6 +322,7 @@ export type AppRoute =
   | 'coaching'
   | 'facilities'
   | 'opportunities'
+  | 'athletes'
   | 'ai-match'
   | 'about'
   | 'faq'

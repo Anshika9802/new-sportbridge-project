@@ -24,6 +24,7 @@ import {
 
 interface FacilitiesPageProps {
   facilities: Facility[];
+  initialSportFilter?: 'All' | 'Football' | 'Athletics';
   loadingCatalog?: boolean;
   catalogError?: string;
   samplePreviewMode?: boolean;
@@ -34,6 +35,7 @@ interface FacilitiesPageProps {
 
 export function FacilitiesPage({
   facilities,
+  initialSportFilter = 'All',
   loadingCatalog = false,
   catalogError = '',
   samplePreviewMode = false,
@@ -42,7 +44,7 @@ export function FacilitiesPage({
   onNavigate,
 }: FacilitiesPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [sportFilter, setSportFilter] = useState<'All' | 'Football' | 'Athletics'>('All');
+  const [sportFilter, setSportFilter] = useState<'All' | 'Football' | 'Athletics'>(initialSportFilter);
   const [facilityTypeFilter, setFacilityTypeFilter] = useState<string>('All');
   const [areaFilter, setAreaFilter] = useState('All');
   const [maxPrice, setMaxPrice] = useState<number>(0);
@@ -51,6 +53,10 @@ export function FacilitiesPage({
   const [selectedFacility, setSelectedFacility] = useState<Facility | null>(null);
   const [enquiryTarget, setEnquiryTarget] = useState<Facility | null>(null);
   const [reportTarget, setReportTarget] = useState<Facility | null>(null);
+
+  useEffect(() => {
+    setSportFilter(initialSportFilter);
+  }, [initialSportFilter]);
 
   useEffect(() => {
     if (!selectedFacility) return;
@@ -473,7 +479,7 @@ export function FacilitiesPage({
             name: enquiryTarget.name,
             sport: enquiryTarget.sport === 'Athletics' ? 'Athletics' : 'Football',
             type: 'facility',
-            isSampleDemo: enquiryTarget.isSampleDemo,
+            isSampleDemo: Boolean(enquiryTarget.isSampleDemo || enquiryTarget.isDemo || enquiryTarget.dataType === 'DEMO'),
           }}
           onClose={() => setEnquiryTarget(null)}
           onNavigate={onNavigate}
