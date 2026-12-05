@@ -64,6 +64,51 @@ export function Footer({ onNavigate }: FooterProps) {
               <li>
                 <button
                   type="button"
+                  onClick={() => onNavigate('athlete-dashboard')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Athlete Dashboard
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('find-for-me')}
+                  className="hover:text-white transition-colors cursor-pointer font-semibold text-[#00E676]"
+                >
+                  Find Opportunities For Me
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('demo-data')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Explore Demo Data (61 Records)
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('analytics')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Sports Opportunity Analytics
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('register-partner')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Register Coach / Academy
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={() => onNavigate('ai-match')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >

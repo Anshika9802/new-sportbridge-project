@@ -1,6 +1,7 @@
 import { estimateDistanceKm } from '../data/demoCatalog';
 import type {
   AIRecommendationResponse,
+  AthleteProfile,
   CoachOrAcademy,
   ExperienceLevel,
   Facility,
@@ -239,8 +240,17 @@ export function computeGroundedRecommendations(
   };
 }
 
+export interface GroundedAssistantResponse {
+  reply: string;
+  matchedCoachIds: string[];
+  matchedFacilityIds: string[];
+  matchedOpportunityIds: string[];
+  matchedAthleteIds: string[];
+}
+
 /**
- * Grounded static-host fallback for SportBridge Assistant when /api/ai/chat is unavailable.
+ * Grounded offline/static-host fallback for SportBridge Assistant when /api/ai/chat
+ * is unreachable (such as static GitHub Pages deployments without a Node server).
  */
 export function computeGroundedAssistantReply(
   query: string,
@@ -248,32 +258,77 @@ export function computeGroundedAssistantReply(
     coaches: CoachOrAcademy[];
     facilities: Facility[];
     opportunities: Opportunity[];
+    athleteProfiles?: AthleteProfile[];
   }
-): string {
+): GroundedAssistantResponse {
   const q = query.toLowerCase();
-  const wantsFootball = q.includes('football') || q.includes('soccer') || q.includes('turf') || q.includes('academy') || q.includes('academies');
-  const wantsAthletics = q.includes('athletics') || q.includes('track') || q.includes('sprint') || q.includes('run') || q.includes('jump');
-  const wantsFacilities = q.includes('facility') || q.includes('facilities') || q.includes('ground') || q.includes('turf') || q.includes('track');
-  const wantsOpps = q.includes('trial') || q.includes('tournament') || q.includes('competition') || q.includes('scholarship') || q.includes('camp');
+  const wantsFootball =
+    q.includes('football') ||
+    q.includes('soccer') ||
+    q.includes('turf') ||
+    q.includes('goalkeeper') ||
+    q.includes('striker');
+  const wantsAthletics =
+    q.includes('athletics') ||
+    q.includes('track') ||
+    q.includes('sprint') ||
+    q.includes('run') ||
+    q.includes('jump');
+  const wantsFacilities =
+    q.includes('facility') ||
+    q.includes('facilities') ||
+    q.includes('ground') ||
+    q.includes('venue') ||
+    q.includes('turf') ||
+    q.includes('track');
+  const wantsScholarships =
+    q.includes('scholarship') ||
+    q.includes('waiver') ||
+    q.includes('camp') ||
+    q.includes('free');
+  const wantsOpps =
+    wantsScholarships ||
+    q.includes('trial') ||
+    q.includes('tournament') ||
+    q.includes('competition') ||
+    q.includes('league') ||
+    q.includes('meet');
+  const wantsAthletes =
+    q.includes('athlete') ||
+    q.includes('profile') ||
+    q.includes('player') ||
+    q.includes('talent') ||
+    q.includes('student');
+  const wantsCoaches =
+    q.includes('coach') || q.includes('academ') || q.includes('train');
+
   const budgetMatch = q.match(/(\d[\d,]{2,5})/);
   const budgetLimit = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : 0;
 
   const lines: string[] = [];
+  const matchedCoachIds: string[] = [];
+  const matchedFacilityIds: string[] = [];
+  const matchedOpportunityIds: string[] = [];
+  const matchedAthleteIds: string[] = [];
 
-  if (wantsOpps || (!wantsFacilities && !q.includes('coach') && !q.includes('academ'))) {
+  if (wantsOpps || (!wantsFacilities && !wantsCoaches && !wantsAthletes)) {
     const matchedOpps = catalog.opportunities
       .filter((o) => {
         if (wantsFootball && !wantsAthletics && o.sport !== 'Football') return false;
         if (wantsAthletics && !wantsFootball && o.sport !== 'Athletics') return false;
+        if (wantsScholarships && !o.category.toLowerCase().includes('scholarship') && !o.category.toLowerCase().includes('camp') && o.feeAmount > 0) {
+          return false;
+        }
         if (budgetLimit > 0 && o.feeAmount > budgetLimit) return false;
         return true;
       })
       .slice(0, 4);
 
-    if (matchedOpps.length > 0 && (wantsOpps || (!wantsFacilities && !q.includes('coach')))) {
-      lines.push('Matching Trials, Competitions & Scholarships:');
+    if (matchedOpps.length > 0 && (wantsOpps || (!wantsFacilities && !wantsCoaches && !wantsAthletes))) {
+      lines.push('Competitions, Trials, Scholarships & Camps:');
       for (const o of matchedOpps) {
-        const tag = isDemoEntity(o) ? '[DEMO] ' : '';
+        matchedOpportunityIds.push(o.id);
+        const tag = isDemoEntity(o) ? '[DEMO DATA] ' : '[VERIFIED] ';
         lines.push(`• ${tag}${o.eventName} (${o.sport} · ${o.category}) — ${o.area}, ${o.eventDate}, Fee: ${o.fees}`);
       }
     }
@@ -290,15 +345,38 @@ export function computeGroundedAssistantReply(
       .slice(0, 4);
 
     if (matchedFac.length > 0) {
-      lines.push('Matching Ahmedabad Training Facilities:');
+      lines.push('Ahmedabad Sports Facilities:');
       for (const f of matchedFac) {
-        const tag = isDemoEntity(f) ? '[DEMO] ' : '';
+        matchedFacilityIds.push(f.id);
+        const tag = isDemoEntity(f) ? '[DEMO DATA] ' : '[VERIFIED] ';
         lines.push(`• ${tag}${f.name} (${f.facilityType}, ${f.area}) — ${f.pricingLabel}`);
       }
     }
   }
 
-  if (!wantsFacilities && (!wantsOpps || q.includes('coach') || q.includes('academ') || q.includes('train'))) {
+  if (wantsAthletes && catalog.athleteProfiles && catalog.athleteProfiles.length > 0) {
+    const matchedAthletes = catalog.athleteProfiles
+      .filter((a) => {
+        if (wantsFootball && !wantsAthletics && a.preferredSport !== 'Football') return false;
+        if (wantsAthletics && !wantsFootball && a.preferredSport !== 'Athletics') return false;
+        if (budgetLimit > 0 && a.monthlyBudget > budgetLimit) return false;
+        return true;
+      })
+      .slice(0, 4);
+
+    if (matchedAthletes.length > 0) {
+      lines.push('Sample Athlete Profiles:');
+      for (const a of matchedAthletes) {
+        const aid = a.id || a.userId;
+        matchedAthleteIds.push(aid);
+        lines.push(
+          `• [DEMO DATA] ${a.fullName} (Age ${a.age}, ${a.preferredSport}, ${a.area}) — ${a.experienceLevel} · Goal: ${a.trainingGoals}`
+        );
+      }
+    }
+  }
+
+  if (wantsCoaches || (!wantsFacilities && !wantsOpps && !wantsAthletes)) {
     const matchedCoaches = catalog.coaches
       .filter((c) => {
         if (wantsFootball && !wantsAthletics && c.sport !== 'Football') return false;
@@ -311,18 +389,34 @@ export function computeGroundedAssistantReply(
       .slice(0, 5);
 
     if (matchedCoaches.length > 0) {
-      lines.push('Matching Coaches & Academies in Ahmedabad:');
+      lines.push('Coaches & Academies in Ahmedabad:');
       for (const c of matchedCoaches) {
-        const tag = isDemoEntity(c) ? '[DEMO] ' : '';
+        matchedCoachIds.push(c.id);
+        const tag = isDemoEntity(c) ? '[DEMO DATA] ' : '[VERIFIED] ';
         lines.push(`• ${tag}${c.name} (${c.sport} ${c.listingType}, ${c.area}) — ₹${c.monthlyFee.toLocaleString('en-IN')}/mo · ${c.timings[0] || ''}`);
       }
     }
   }
 
   if (lines.length === 0) {
-    return 'No matching listings were found for those exact constraints in the currently active SportBridge AI catalog. Try broadening your sport, area, or budget filter.';
+    return {
+      reply:
+        'No matching listings were found for those exact constraints in the currently active SportBridge AI catalog. Try broadening your sport, area, or budget filter.',
+      matchedCoachIds: [],
+      matchedFacilityIds: [],
+      matchedOpportunityIds: [],
+      matchedAthleteIds: [],
+    };
   }
 
-  lines.push('\nNote: Entries marked [DEMO] are fictional demonstration listings and do not represent verified real-world businesses.');
-  return lines.join('\n');
+  lines.push(
+    '\n[Offline Catalog Search] Entries tagged [DEMO DATA] are fictional demonstration samples; verified listings are tagged [VERIFIED].'
+  );
+  return {
+    reply: lines.join('\n'),
+    matchedCoachIds,
+    matchedFacilityIds,
+    matchedOpportunityIds,
+    matchedAthleteIds,
+  };
 }

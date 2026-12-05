@@ -339,6 +339,27 @@
           "type": "string",
           "maxLength": 400
         },
+        "headCoachName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "coachCount": {
+          "type": "integer"
+        },
+        "facilitiesAvailable": {
+          "type": "array"
+        },
+        "sessionFormat": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "languagesSpoken": {
+          "type": "array"
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
         "programmes": {
           "type": "array"
         },

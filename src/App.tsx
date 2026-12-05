@@ -4,6 +4,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { SportBridgeAssistant } from './components/SportBridgeAssistant';
+import { SportsOpportunityAnalyticsSection } from './components/SportsOpportunityAnalyticsSection';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import {
@@ -14,14 +15,18 @@ import {
 } from './data/demoCatalog';
 import { AboutPage } from './pages/AboutPage';
 import { AIRecommendationsPage } from './pages/AIRecommendationsPage';
+import { AthleteDashboardPage } from './pages/AthleteDashboardPage';
 import { AthleteProfilesPage } from './pages/AthleteProfilesPage';
 import { AuthPage } from './pages/AuthPage';
 import { CoachingDirectoryPage } from './pages/CoachingDirectoryPage';
 import { DashboardShellPage } from './pages/DashboardShellPage';
+import { ExploreDemoDataPage } from './pages/ExploreDemoDataPage';
 import { FacilitiesPage } from './pages/FacilitiesPage';
+import { FindOpportunitiesPage } from './pages/FindOpportunitiesPage';
 import { HomePage, type DirectoryPresetOptions } from './pages/HomePage';
 import { InfoPages } from './pages/InfoPages';
 import { OpportunitiesPage, type OpportunityGroupFilter } from './pages/OpportunitiesPage';
+import { PartnerRegistrationPage } from './pages/PartnerRegistrationPage';
 import {
   isDemoRecord,
   subscribeAthleteApplications,
@@ -60,6 +65,7 @@ function SportBridgeAppContent() {
   const [quickCategoryFilter, setQuickCategoryFilter] = useState<string>('All');
   const [quickOppGroupFilter, setQuickOppGroupFilter] = useState<OpportunityGroupFilter>('All');
   const [aiPreset, setAiPreset] = useState<Partial<GroundedAthleteInput> | null>(null);
+  const [selectedDemoAthleteId, setSelectedDemoAthleteId] = useState<string | null>(null);
 
   // Public Demo Mode accessible to every visitor without requiring admin login (default ON)
   const [publicDemoMode, setPublicDemoMode] = useState<boolean>(() => {
@@ -248,6 +254,33 @@ function SportBridgeAppContent() {
     ];
   }, [dbDemoAthletes, samplePreviewMode]);
 
+  // Dedicated read-only 61-record slice sourced strictly from existing Firestore demo docs + demoCatalog.ts fallback
+  const demoOnlyCoaches = useMemo(() => {
+    const dbDemo = dbCoaches.filter((c) => isDemoRecord(c));
+    const seenIds = new Set(dbDemo.map((c) => c.id));
+    return [...dbDemo, ...DEMO_COACHES_AND_ACADEMIES.filter((d) => !seenIds.has(d.id))];
+  }, [dbCoaches]);
+
+  const demoOnlyFacilities = useMemo(() => {
+    const dbDemo = dbFacilities.filter((f) => isDemoRecord(f));
+    const seenIds = new Set(dbDemo.map((f) => f.id));
+    return [...dbDemo, ...DEMO_FACILITIES.filter((d) => !seenIds.has(d.id))];
+  }, [dbFacilities]);
+
+  const demoOnlyOpportunities = useMemo(() => {
+    const dbDemo = dbOpportunities.filter((o) => isDemoRecord(o));
+    const seenIds = new Set(dbDemo.map((o) => o.id));
+    return [...dbDemo, ...DEMO_OPPORTUNITIES.filter((d) => !seenIds.has(d.id))];
+  }, [dbOpportunities]);
+
+  const demoOnlyAthleteProfiles = useMemo(() => {
+    const dbDemo = dbDemoAthletes.filter(
+      (a) => a.isDemo === true || a.dataType === 'DEMO'
+    );
+    const seenIds = new Set(dbDemo.map((a) => a.id || a.userId));
+    return [...dbDemo, ...DEMO_ATHLETE_PROFILES.filter((d) => !seenIds.has(d.id || d.userId))];
+  }, [dbDemoAthletes]);
+
   const loadingCatalog =
     loadingState.coaches || loadingState.facilities || loadingState.opportunities;
 
@@ -257,6 +290,9 @@ function SportBridgeAppContent() {
     setQuickOppGroupFilter('All');
     if (nextRoute !== 'ai-match') {
       setAiPreset(null);
+    }
+    if (nextRoute !== 'athlete-dashboard') {
+      setSelectedDemoAthleteId(null);
     }
     setRoute(nextRoute);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -298,6 +334,12 @@ function SportBridgeAppContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleOpenAthleteDashboard = (athleteId?: string) => {
+    setSelectedDemoAthleteId(athleteId || null);
+    setRoute('athlete-dashboard');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const totalVisibleDemoCount =
     coaches.filter((c) => isDemoRecord(c)).length +
     facilities.filter((f) => isDemoRecord(f)).length +
@@ -329,6 +371,27 @@ function SportBridgeAppContent() {
               <span className="hidden sm:inline-block text-[11px] font-semibold text-amber-900 tabular-nums">
                 {totalVisibleDemoCount} Demo Records · Read-Only
               </span>
+              <button
+                type="button"
+                onClick={() => navigate('find-for-me')}
+                className="px-2.5 py-1 bg-[#00E676] border border-emerald-500 text-[#0B162C] rounded-md font-bold hover:bg-[#1ef08a] cursor-pointer"
+              >
+                Find Opportunities For Me
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('demo-data')}
+                className="px-2.5 py-1 bg-white border border-amber-300 text-amber-950 rounded-md font-semibold hover:bg-amber-100 cursor-pointer"
+              >
+                Explore Demo Data (61)
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('athlete-dashboard')}
+                className="px-2.5 py-1 bg-white border border-amber-300 text-amber-950 rounded-md font-semibold hover:bg-amber-100 cursor-pointer"
+              >
+                Athlete Dashboard
+              </button>
               <button
                 type="button"
                 onClick={() => navigate('athletes')}
@@ -381,6 +444,10 @@ function SportBridgeAppContent() {
             facilities={facilities}
             opportunities={opportunities}
             athleteProfiles={athleteProfiles}
+            demoCoaches={demoOnlyCoaches}
+            demoFacilities={demoOnlyFacilities}
+            demoOpportunities={demoOnlyOpportunities}
+            demoAthleteProfiles={demoOnlyAthleteProfiles}
             loadingCatalog={loadingCatalog}
             catalogError={catalogError}
             samplePreviewMode={samplePreviewMode}
@@ -437,6 +504,60 @@ function SportBridgeAppContent() {
             samplePreviewMode={samplePreviewMode}
             onEnableSamplePreview={enablePublicDemoPreview}
             onMatchAthleteInAI={handleMatchAthleteInAI}
+            onOpenAthleteDashboard={handleOpenAthleteDashboard}
+            onNavigate={navigate}
+          />
+        )}
+        {route === 'athlete-dashboard' && (
+          <AthleteDashboardPage
+            coaches={coaches}
+            facilities={facilities}
+            opportunities={opportunities}
+            applications={applications}
+            enquiries={athleteEnquiries}
+            demoAthleteProfiles={demoOnlyAthleteProfiles}
+            initialDemoAthleteId={selectedDemoAthleteId}
+            standalone
+            onNavigate={navigate}
+          />
+        )}
+        {route === 'register-partner' && (
+          <PartnerRegistrationPage
+            mySubmissions={ownerCoaches}
+            onNavigate={navigate}
+          />
+        )}
+        {route === 'demo-data' && (
+          <ExploreDemoDataPage
+            demoCoaches={demoOnlyCoaches}
+            demoFacilities={demoOnlyFacilities}
+            demoOpportunities={demoOnlyOpportunities}
+            demoAthleteProfiles={demoOnlyAthleteProfiles}
+            loadingCatalog={loadingCatalog && loadingState.athletes}
+            onNavigate={navigate}
+          />
+        )}
+        {route === 'find-for-me' && (
+          <FindOpportunitiesPage
+            demoCoaches={demoOnlyCoaches}
+            demoFacilities={demoOnlyFacilities}
+            demoOpportunities={demoOnlyOpportunities}
+            totalDemoRecordsCount={
+              demoOnlyCoaches.length +
+              demoOnlyFacilities.length +
+              demoOnlyOpportunities.length +
+              demoOnlyAthleteProfiles.length
+            }
+            onNavigate={navigate}
+          />
+        )}
+        {route === 'analytics' && (
+          <SportsOpportunityAnalyticsSection
+            demoCoaches={demoOnlyCoaches}
+            demoFacilities={demoOnlyFacilities}
+            demoOpportunities={demoOnlyOpportunities}
+            demoAthleteProfiles={demoOnlyAthleteProfiles}
+            standalone
             onNavigate={navigate}
           />
         )}
@@ -445,6 +566,7 @@ function SportBridgeAppContent() {
             coaches={coaches}
             facilities={facilities}
             opportunities={opportunities}
+            athleteProfiles={athleteProfiles}
             loadingCatalog={loadingCatalog}
             samplePreviewMode={samplePreviewMode}
             onEnableSamplePreview={enablePublicDemoPreview}
@@ -481,6 +603,8 @@ function SportBridgeAppContent() {
           coaches={coaches}
           facilities={facilities}
           opportunities={opportunities}
+          athleteProfiles={athleteProfiles}
+          onNavigate={navigate}
         />
       )}
     </div>

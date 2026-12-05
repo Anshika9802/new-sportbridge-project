@@ -193,10 +193,12 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'listingType', 'name', 'sport', 'city', 'area', 'address',
           'experienceYears', 'experienceLevelsServed', 'ageGroups', 'coachingCategory',
-          'specialisations', 'skillLevelsServed', 'qualifications', 'programmes',
-          'monthlyFee', 'timings', 'contactPhone', 'contactEmail', 'photoUrl',
-          'description', 'verificationStatus', 'subscriptionTier', 'isFeatured',
-          'isSampleDemo', 'isDemo', 'dataType', 'createdAt', 'updatedAt'
+          'specialisations', 'skillLevelsServed', 'qualifications', 'headCoachName',
+          'coachCount', 'facilitiesAvailable', 'sessionFormat', 'languagesSpoken',
+          'websiteUrl', 'programmes', 'monthlyFee', 'timings', 'contactPhone',
+          'contactEmail', 'photoUrl', 'description', 'verificationStatus',
+          'subscriptionTier', 'isFeatured', 'isSampleDemo', 'isDemo', 'dataType',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.listingType in ['coach', 'academy']
@@ -212,6 +214,12 @@ service cloud.firestore {
         && (!('specialisations' in data) || isBoundedStringList(data.specialisations, 10, 80))
         && isBoundedStringList(data.skillLevelsServed, 6, 40)
         && isNonEmptyStr(data.qualifications, 2, 400)
+        && (!('headCoachName' in data) || isOptionalStr(data.headCoachName, 120))
+        && (!('coachCount' in data) || (data.coachCount is int && data.coachCount >= 1 && data.coachCount <= 100))
+        && (!('facilitiesAvailable' in data) || isBoundedStringList(data.facilitiesAvailable, 10, 60))
+        && (!('sessionFormat' in data) || isOptionalStr(data.sessionFormat, 80))
+        && (!('languagesSpoken' in data) || isBoundedStringList(data.languagesSpoken, 6, 40))
+        && (!('websiteUrl' in data) || isOptionalStr(data.websiteUrl, 300))
         && isBoundedStringList(data.programmes, 10, 100)
         && data.monthlyFee is int && data.monthlyFee >= 0 && data.monthlyFee <= 100000
         && isBoundedStringList(data.timings, 10, 60)
@@ -556,14 +564,14 @@ service cloud.firestore {
 
     match /coachesAndAcademies/{listingId} {
       allow get: if isValidId(listingId) && (
-        existing().verificationStatus in ['verified', 'pending', 'sample_demo'] ||
+        existing().verificationStatus in ['verified', 'sample_demo'] ||
         (isVerifiedUser() && existing().ownerId == request.auth.uid) ||
         isAdmin()
       );
 
-      allow list: if existing().verificationStatus in ['verified', 'pending', 'sample_demo']
+      allow list: if existing().verificationStatus in ['verified', 'sample_demo']
         || (isVerifiedUser() && existing().ownerId == request.auth.uid)
-        || isBootstrappedAdminEmail();
+        || isAdmin();
 
       allow create: if isValidId(listingId)
         && isVerifiedUser()
@@ -581,16 +589,11 @@ service cloud.firestore {
             incoming().ownerId == request.auth.uid
             && (!('isDemo' in incoming()) || incoming().isDemo == false)
             && (!('dataType' in incoming()) || incoming().dataType == 'LIVE')
-            && (
-              isAdmin() ||
-              (
-                isActiveUserAccount()
-                && incoming().verificationStatus == 'pending'
-                && incoming().isFeatured == false
-                && incoming().isSampleDemo == false
-                && incoming().subscriptionTier == 'free'
-              )
-            )
+            && incoming().verificationStatus == 'pending'
+            && incoming().isFeatured == false
+            && incoming().isSampleDemo == false
+            && incoming().subscriptionTier == 'free'
+            && (isAdmin() || isActiveUserAccount())
           )
         );
 
@@ -601,6 +604,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (!('isDemo' in incoming()) || incoming().isDemo == false || incoming().verificationStatus == 'sample_demo')
+        && (!((('isDemo' in existing()) && existing().isDemo == true) || existing().isSampleDemo == true) || incoming().verificationStatus == 'sample_demo')
         && (
           isAdmin() ||
           (
@@ -615,9 +619,10 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'listingType', 'name', 'sport', 'area', 'address', 'experienceYears',
               'experienceLevelsServed', 'ageGroups', 'coachingCategory', 'specialisations',
-              'skillLevelsServed', 'qualifications', 'programmes', 'monthlyFee',
-              'timings', 'contactPhone', 'contactEmail', 'photoUrl', 'description',
-              'updatedAt'
+              'skillLevelsServed', 'qualifications', 'headCoachName', 'coachCount',
+              'facilitiesAvailable', 'sessionFormat', 'languagesSpoken', 'websiteUrl',
+              'programmes', 'monthlyFee', 'timings', 'contactPhone', 'contactEmail',
+              'photoUrl', 'description', 'updatedAt'
             ])
           )
         );

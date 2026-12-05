@@ -182,6 +182,12 @@ export interface CoachOrAcademy {
   specialisations?: string[];
   skillLevelsServed: string[];
   qualifications: string;
+  headCoachName?: string;
+  coachCount?: number;
+  facilitiesAvailable?: string[];
+  sessionFormat?: string;
+  languagesSpoken?: string[];
+  websiteUrl?: string;
   programmes: string[];
   monthlyFee: number;
   timings: string[];
@@ -323,6 +329,11 @@ export type AppRoute =
   | 'facilities'
   | 'opportunities'
   | 'athletes'
+  | 'athlete-dashboard'
+  | 'register-partner'
+  | 'demo-data'
+  | 'find-for-me'
+  | 'analytics'
   | 'ai-match'
   | 'about'
   | 'faq'

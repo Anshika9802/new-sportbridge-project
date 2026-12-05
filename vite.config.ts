@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/new-sportbridge-project/',
+    base: './',
     plugins: [
       react(),
       tailwindcss(),

@@ -142,6 +142,8 @@ interface CatalogCoach {
   programmes: string[];
   monthlyFee: number;
   timings: string[];
+  contactEmail?: string;
+  contactPhone?: string;
   verificationStatus: string;
   isSampleDemo: boolean;
   isDemo?: boolean;
@@ -158,6 +160,7 @@ interface CatalogFacility {
   priceAmount: number;
   timings: string;
   amenities: string[];
+  contactInfo?: string;
   verificationStatus: string;
   isSampleDemo: boolean;
   isDemo?: boolean;
@@ -170,14 +173,32 @@ interface CatalogOpportunity {
   sport: string;
   category: string;
   organiser: string;
+  venue?: string;
   area: string;
   eventDate: string;
   registrationDeadline: string;
   eligibility: string;
   fees: string;
   feeAmount: number;
+  applicationInstructions?: string;
   verificationStatus: string;
   isSampleDemo: boolean;
+  isDemo?: boolean;
+  dataType?: string;
+}
+
+interface CatalogAthleteProfile {
+  id: string;
+  fullName: string;
+  age: number;
+  area: string;
+  preferredSport: string;
+  experienceLevel: string;
+  skillLevel: string;
+  trainingGoals: string;
+  monthlyBudget: number;
+  preferredTimings: string;
+  previousAchievements?: string;
   isDemo?: boolean;
   dataType?: string;
 }
@@ -186,6 +207,7 @@ interface CatalogPayload {
   coachesAndAcademies: CatalogCoach[];
   facilities: CatalogFacility[];
   opportunities: CatalogOpportunity[];
+  athleteProfiles?: CatalogAthleteProfile[];
 }
 
 function sanitizeString(val: unknown, maxLen = 400): string {
@@ -400,7 +422,7 @@ STRICT GROUNDING RULES:
     }
   });
 
-  // SportBridge Assistant Chatbot grounded strictly in platform database records
+  // SportBridge Assistant Chatbot grounded strictly in platform database records (coaches, academies, facilities, opportunities, and sample athlete profiles)
   app.post('/api/ai/chat', async (req: Request, res: Response) => {
     try {
       const body = req.body as {
@@ -416,20 +438,114 @@ STRICT GROUNDING RULES:
         return;
       }
 
-      const coaches = Array.isArray(body.catalog?.coachesAndAcademies)
-        ? body.catalog.coachesAndAcademies.slice(0, 60)
+      const rawCoaches = Array.isArray(body.catalog?.coachesAndAcademies)
+        ? body.catalog.coachesAndAcademies.slice(0, 80)
         : [];
-      const facilities = Array.isArray(body.catalog?.facilities)
-        ? body.catalog.facilities.slice(0, 60)
+      const rawFacilities = Array.isArray(body.catalog?.facilities)
+        ? body.catalog.facilities.slice(0, 80)
         : [];
-      const opportunities = Array.isArray(body.catalog?.opportunities)
-        ? body.catalog.opportunities.slice(0, 60)
+      const rawOpportunities = Array.isArray(body.catalog?.opportunities)
+        ? body.catalog.opportunities.slice(0, 80)
+        : [];
+      const rawAthletes = Array.isArray(body.catalog?.athleteProfiles)
+        ? body.catalog.athleteProfiles.slice(0, 80)
         : [];
 
-      if (coaches.length === 0 && facilities.length === 0 && opportunities.length === 0) {
+      // Sanitize payloads explicitly (never allow private guardian PII or arbitrary prompt-injection blobs)
+      const coaches = rawCoaches
+        .filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string')
+        .map((c) => ({
+          id: sanitizeString(c.id, 60),
+          listingType: sanitizeString(c.listingType, 20),
+          name: sanitizeString(c.name, 100),
+          sport: sanitizeString(c.sport, 30),
+          area: sanitizeString(c.area, 60),
+          experienceYears: Number(c.experienceYears) || 0,
+          coachingCategory: sanitizeString(c.coachingCategory, 80),
+          specialisations: Array.isArray(c.specialisations) ? c.specialisations.slice(0, 5).map((s) => sanitizeString(s, 50)) : [],
+          ageGroups: Array.isArray(c.ageGroups) ? c.ageGroups.slice(0, 6).map((s) => sanitizeString(s, 20)) : [],
+          experienceLevelsServed: Array.isArray(c.experienceLevelsServed) ? c.experienceLevelsServed.slice(0, 5).map((s) => sanitizeString(s, 30)) : [],
+          skillLevelsServed: Array.isArray(c.skillLevelsServed) ? c.skillLevelsServed.slice(0, 5).map((s) => sanitizeString(s, 30)) : [],
+          qualifications: sanitizeString(c.qualifications, 120),
+          programmes: Array.isArray(c.programmes) ? c.programmes.slice(0, 4).map((p) => sanitizeString(p, 80)) : [],
+          monthlyFee: Number(c.monthlyFee) || 0,
+          timings: Array.isArray(c.timings) ? c.timings.slice(0, 3).map((t) => sanitizeString(t, 40)) : [],
+          contactEmail: sanitizeString(c.contactEmail, 80),
+          verificationStatus: sanitizeString(c.verificationStatus, 20),
+          isDemo: Boolean(c.isDemo || c.dataType === 'DEMO' || c.isSampleDemo),
+          dataType: c.dataType === 'DEMO' || c.isDemo || c.isSampleDemo ? 'DEMO' : 'LIVE',
+        }));
+
+      const facilities = rawFacilities
+        .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string')
+        .map((f) => ({
+          id: sanitizeString(f.id, 60),
+          name: sanitizeString(f.name, 100),
+          sport: sanitizeString(f.sport, 30),
+          facilityType: sanitizeString(f.facilityType, 60),
+          area: sanitizeString(f.area, 60),
+          pricingLabel: sanitizeString(f.pricingLabel, 80),
+          priceAmount: Number(f.priceAmount) || 0,
+          timings: sanitizeString(f.timings, 80),
+          amenities: Array.isArray(f.amenities) ? f.amenities.slice(0, 6).map((a) => sanitizeString(a, 50)) : [],
+          contactInfo: sanitizeString(f.contactInfo, 100),
+          verificationStatus: sanitizeString(f.verificationStatus, 20),
+          isDemo: Boolean(f.isDemo || f.dataType === 'DEMO' || f.isSampleDemo),
+          dataType: f.dataType === 'DEMO' || f.isDemo || f.isSampleDemo ? 'DEMO' : 'LIVE',
+        }));
+
+      const opportunities = rawOpportunities
+        .filter((o) => o && typeof o.id === 'string' && typeof o.eventName === 'string')
+        .map((o) => ({
+          id: sanitizeString(o.id, 60),
+          eventName: sanitizeString(o.eventName, 120),
+          sport: sanitizeString(o.sport, 30),
+          category: sanitizeString(o.category, 60),
+          organiser: sanitizeString(o.organiser, 100),
+          venue: sanitizeString(o.venue, 100),
+          area: sanitizeString(o.area, 60),
+          eventDate: sanitizeString(o.eventDate, 40),
+          registrationDeadline: sanitizeString(o.registrationDeadline, 40),
+          eligibility: sanitizeString(o.eligibility, 140),
+          fees: sanitizeString(o.fees, 60),
+          feeAmount: Number(o.feeAmount) || 0,
+          applicationInstructions: sanitizeString(o.applicationInstructions, 180),
+          verificationStatus: sanitizeString(o.verificationStatus, 20),
+          isDemo: Boolean(o.isDemo || o.dataType === 'DEMO' || o.isSampleDemo),
+          dataType: o.dataType === 'DEMO' || o.isDemo || o.isSampleDemo ? 'DEMO' : 'LIVE',
+        }));
+
+      const athleteProfiles = rawAthletes
+        .filter((a) => a && typeof a.id === 'string' && typeof a.fullName === 'string')
+        .map((a) => ({
+          id: sanitizeString(a.id, 60),
+          fullName: sanitizeString(a.fullName, 80),
+          age: Number(a.age) || 0,
+          area: sanitizeString(a.area, 60),
+          preferredSport: sanitizeString(a.preferredSport, 30),
+          experienceLevel: sanitizeString(a.experienceLevel, 40),
+          skillLevel: sanitizeString(a.skillLevel, 40),
+          trainingGoals: sanitizeString(a.trainingGoals, 220),
+          monthlyBudget: Number(a.monthlyBudget) || 0,
+          preferredTimings: sanitizeString(a.preferredTimings, 50),
+          previousAchievements: sanitizeString(a.previousAchievements, 120),
+          isDemo: Boolean(a.isDemo || a.dataType === 'DEMO'),
+          dataType: a.dataType === 'DEMO' || a.isDemo ? 'DEMO' : 'LIVE',
+        }));
+
+      if (
+        coaches.length === 0 &&
+        facilities.length === 0 &&
+        opportunities.length === 0 &&
+        athleteProfiles.length === 0
+      ) {
         res.json({
           reply:
-            'There are currently 0 active coaches, academies, facilities, or opportunities in the live SportBridge AI database for Ahmedabad. SportBridge AI never invents providers or trials—you can register a real listing from Login / Sign Up or switch Demo Mode ON to test.',
+            'There are currently 0 active coaches, academies, facilities, opportunities, or demo athlete profiles in the active SportBridge AI catalog. Enable Public Demo Mode in the top banner to search all 61 fictional Ahmedabad demonstration records.',
+          matchedCoachIds: [],
+          matchedFacilityIds: [],
+          matchedOpportunityIds: [],
+          matchedAthleteIds: [],
         });
         return;
       }
@@ -439,9 +555,22 @@ STRICT GROUNDING RULES:
       const recentHistory = Array.isArray(body.history)
         ? body.history
             .slice(-6)
-            .map((m) => `${m.role === 'user' ? 'Athlete' : 'Assistant'}: ${sanitizeString(m.text, 400)}`)
+            .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${sanitizeString(m.text, 450)}`)
             .join('\n')
         : '';
+
+      const signedInContext = body.athlete
+        ? {
+            age: Number(body.athlete.age) || undefined,
+            area: sanitizeString(body.athlete.area, 60),
+            preferredSport: sanitizeString(body.athlete.preferredSport, 30),
+            experienceLevel: sanitizeString(body.athlete.experienceLevel, 40),
+            skillLevel: sanitizeString(body.athlete.skillLevel, 40),
+            trainingGoals: sanitizeString(body.athlete.trainingGoals, 200),
+            monthlyBudget: Number(body.athlete.monthlyBudget) || undefined,
+            preferredTimings: sanitizeString(body.athlete.preferredTimings, 50),
+          }
+        : null;
 
       const prompt = `CONVERSATION HISTORY:
 ${recentHistory || '(New conversation)'}
@@ -449,25 +578,115 @@ ${recentHistory || '(New conversation)'}
 CURRENT USER QUESTION:
 ${userMessage}
 
-SIGNED-IN ATHLETE PROFILE (if any):
-${body.athlete ? JSON.stringify(body.athlete) : 'Guest visitor'}
+SIGNED-IN ATHLETE PREFERENCES (if signed in):
+${signedInContext ? JSON.stringify(signedInContext) : 'Public website visitor'}
 
-ACTUAL PLATFORM DATABASE (Ahmedabad Football & Athletics only):
-Coaches & Academies: ${JSON.stringify(coaches)}
-Facilities: ${JSON.stringify(facilities)}
-Opportunities: ${JSON.stringify(opportunities)}
+SPORTBRIDGE AI CATALOG (Ahmedabad Football & Athletics):
+1. Coaches & Academies (${coaches.length}):
+${JSON.stringify(coaches)}
 
-Respond clearly and concisely. Only cite entities that appear in the ACTUAL PLATFORM DATABASE above. Clearly mark any record with "isDemo": true or "dataType": "DEMO" as [DEMO] test data and never claim demo listings are genuine verified businesses. If no listing matches the user's constraints (e.g., budget or area), state clearly that no matching listings are currently available in the platform database.`;
+2. Sports Facilities (${facilities.length}):
+${JSON.stringify(facilities)}
+
+3. Competitions, Trials, Scholarships & Training Camps (${opportunities.length}):
+${JSON.stringify(opportunities)}
+
+4. Sample Athlete Profiles (${athleteProfiles.length}):
+${JSON.stringify(athleteProfiles)}
+
+RESPONSE GUIDELINES:
+1. Answer naturally and concisely, directly addressing the user's question (academies, coaches, facilities, competitions/trials, scholarships/camps, or sample athlete profiles).
+2. Recommend ONLY records present in the JSON lists above, giving clear explanations of WHY each recommendation fits (e.g., sport, fee/budget, area, age bracket, eligibility, specialisations, or athlete goals).
+3. ALWAYS copy fees, dates, deadlines, areas, and organiser/provider names accurately from the JSON. NEVER invent phone numbers, email addresses, fees, discounts, or organisations not in the dataset.
+4. Clearly distinguish fictional demo data vs verified real-world data: label any record with "isDemo": true or "dataType": "DEMO" as [DEMO DATA] (fictional demonstration sample) and only label "verificationStatus": "verified" with isDemo: false as [VERIFIED]. Note clearly when real-world verified contact details are unavailable because a record is fictional demo data.
+5. If requested sport/feature/data does not exist in the catalog (e.g., Cricket, Swimming, or a missing detail), clearly state it is unavailable in the current dataset.
+6. Return the exact matching record IDs in matchedCoachIds, matchedFacilityIds, matchedOpportunityIds, and matchedAthleteIds so the UI can display interactive cards alongside your answer (max 5 IDs per array).`;
 
       const response = await generateWithFallback(ai, {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are SportBridge Assistant, the AI sports guide for SportBridge AI in Ahmedabad, Gujarat. You only cover Football and Athletics. You must NEVER invent businesses, fees, timings, or tournaments. Base every factual claim strictly on the JSON database provided in the prompt.',
+            'You are SportBridge Assistant, an AI sports advisor for SportBridge AI in Ahmedabad, Gujarat (Football & Athletics only). You strictly ground every answer in the provided JSON dataset, explain why recommendations match, never hallucinate fees or contact details, never expose private guardian info, and always distinguish [DEMO DATA] fictional records from [VERIFIED] real-world listings.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: {
+                type: Type.STRING,
+                description:
+                  'Natural language answer grounded in the dataset with clear explanations, exact fees/dates, [DEMO DATA] vs [VERIFIED] labels, and honest unavailability notes.',
+              },
+              matchedCoachIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exact IDs of recommended coaches or academies cited in the reply.',
+              },
+              matchedFacilityIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exact IDs of recommended sports facilities cited in the reply.',
+              },
+              matchedOpportunityIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description:
+                  'Exact IDs of competitions, trials, scholarships, or training camps cited in the reply.',
+              },
+              matchedAthleteIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exact IDs of sample athlete profiles cited in the reply.',
+              },
+            },
+            required: [
+              'reply',
+              'matchedCoachIds',
+              'matchedFacilityIds',
+              'matchedOpportunityIds',
+              'matchedAthleteIds',
+            ],
+          },
         },
       });
 
-      res.json({ reply: response.text ?? 'I could not generate a response right now.' });
+      const coachIds = new Set(coaches.map((c) => c.id));
+      const facilityIds = new Set(facilities.map((f) => f.id));
+      const opportunityIds = new Set(opportunities.map((o) => o.id));
+      const athleteIds = new Set(athleteProfiles.map((a) => a.id));
+
+      const rawText = (response.text ?? '{}').trim();
+      let parsed: {
+        reply?: string;
+        matchedCoachIds?: string[];
+        matchedFacilityIds?: string[];
+        matchedOpportunityIds?: string[];
+        matchedAthleteIds?: string[];
+      };
+
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = { reply: rawText || 'I could not generate a response right now.' };
+      }
+
+      const filterIds = (ids: unknown, allowed: Set<string>) =>
+        Array.isArray(ids)
+          ? Array.from(new Set(ids.filter((id): id is string => typeof id === 'string' && allowed.has(id)))).slice(0, 6)
+          : [];
+
+      res.json({
+        reply: sanitizeString(parsed.reply, 4000) || 'I could not generate a response right now.',
+        matchedCoachIds: filterIds(parsed.matchedCoachIds, coachIds),
+        matchedFacilityIds: filterIds(parsed.matchedFacilityIds, facilityIds),
+        matchedOpportunityIds: filterIds(parsed.matchedOpportunityIds, opportunityIds),
+        matchedAthleteIds: filterIds(parsed.matchedAthleteIds, athleteIds),
+        groundedCounts: {
+          coachesAndAcademies: coaches.length,
+          facilities: facilities.length,
+          opportunities: opportunities.length,
+          athleteProfiles: athleteProfiles.length,
+        },
+      });
     } catch (err: unknown) {
       console.error('AI Chat error:', err);
       const { status, error } = extractHttpError(err, 'Assistant error');
@@ -484,6 +703,7 @@ Respond clearly and concisely. Only cite entities that appear in the ACTUAL PLAT
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    app.use('/new-sportbridge-project', express.static(distPath));
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
       const indexHtml = path.join(distPath, 'index.html');

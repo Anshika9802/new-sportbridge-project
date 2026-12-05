@@ -8,12 +8,15 @@ interface NavbarProps {
   onNavigate: (route: AppRoute) => void;
 }
 
-const NAV_LINKS: Array<{ route: AppRoute; label: string }> = [
+const NAV_LINKS: Array<{ route: AppRoute; label: string; mobileLabel?: string }> = [
   { route: 'home', label: 'Home' },
-  { route: 'coaching', label: 'Find Coaching' },
-  { route: 'facilities', label: 'Find Facilities' },
+  { route: 'coaching', label: 'Coaching' },
+  { route: 'facilities', label: 'Facilities' },
   { route: 'opportunities', label: 'Opportunities' },
+  { route: 'find-for-me', label: 'Find For Me', mobileLabel: 'Find Opportunities For Me' },
+  { route: 'athlete-dashboard', label: 'Athlete Dashboard' },
   { route: 'athletes', label: 'Athletes' },
+  { route: 'demo-data', label: 'Demo Data', mobileLabel: 'Explore Demo Data' },
   { route: 'about', label: 'About Us' },
 ];
 
@@ -30,7 +33,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 xl:gap-6">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
@@ -40,14 +43,15 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           SPORTBRIDGE <span className="text-[#047857]">AI</span>
         </button>
 
-        {/* Zone 2: 5 concise single-line text nav links */}
-        <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-600">
+        {/* Zone 2: Single-line navigation links */}
+        <nav className="hidden lg:flex items-center gap-2.5 xl:gap-4 text-xs xl:text-[13px] font-medium text-slate-600">
           {NAV_LINKS.map((item) => {
             const active = currentRoute === item.route;
             return (
               <button
                 key={item.route}
                 type="button"
+                title={item.mobileLabel || item.label}
                 onClick={() => handleNav(item.route)}
                 className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00E676] ${
                   active
@@ -118,9 +122,20 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                   : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
-              {item.label}
+              {item.mobileLabel || item.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => handleNav('register-partner')}
+            className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+              currentRoute === 'register-partner'
+                ? 'bg-slate-100 text-[#0B162C] font-semibold'
+                : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Register Coach / Academy
+          </button>
           <button
             type="button"
             onClick={() => handleNav('ai-match')}

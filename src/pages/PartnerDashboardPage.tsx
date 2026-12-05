@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, CreditCard, ExternalLink, Lock, PlusCircle, UserCheck } from 'lucide-react';
+import { CheckCircle2, CreditCard, ExternalLink, Lock, UserCheck } from 'lucide-react';
+import { CoachAcademyRegistrationForms } from '../components/CoachAcademyRegistrationForms';
 import { VerificationBadge } from '../components/VerificationBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { SUBSCRIPTION_PLANS } from '../data/demoCatalog';
 import {
-  createCoachOrAcademy,
   createFacility,
   createOpportunity,
   getSharedAthleteProfilesForIds,
@@ -13,17 +13,11 @@ import {
   saveSubscriptionIntent,
 } from '../services/firestoreService';
 import {
-  AGE_GROUPS,
   AHMEDABAD_AREAS,
-  COACHING_CATEGORIES,
-  EXPERIENCE_LEVELS,
   FACILITY_TYPES,
   OPPORTUNITY_CATEGORIES,
-  SKILL_LEVELS,
   SPORTS,
-  TIMING_SLOTS,
   type CoachOrAcademy,
-  type CoachingCategory,
   type Enquiry,
   type Facility,
   type FacilitySportType,
@@ -59,28 +53,6 @@ export function PartnerDashboardPage({
   const [activeTab, setActiveTab] = useState<'coaching' | 'facility' | 'opportunity' | 'enquiries' | 'plans'>(
     userAccount?.role === 'facility_owner' ? 'facility' : 'coaching'
   );
-
-  // Coach / Academy creation state
-  const [listingType, setListingType] = useState<'coach' | 'academy'>(
-    userAccount?.role === 'academy' ? 'academy' : 'coach'
-  );
-  const [coachName, setCoachName] = useState('');
-  const [coachSport, setCoachSport] = useState<SportType>('Football');
-  const [coachingCategory, setCoachingCategory] = useState<CoachingCategory>('Technical & Tactical');
-  const [coachArea, setCoachArea] = useState<string>('Navrangpura');
-  const [coachAddress, setCoachAddress] = useState('');
-  const [experienceYears, setExperienceYears] = useState(5);
-  const [selectedExpLevels, setSelectedExpLevels] = useState<string[]>(['Beginner', 'Intermediate']);
-  const [selectedAgeGroups, setSelectedAgeGroups] = useState<string[]>(['U-14', 'U-16', 'U-18']);
-  const [selectedSkills, setSelectedSkills] = useState<string[]>(['Developing', 'Club Level']);
-  const [qualifications, setQualifications] = useState('');
-  const [programmesText, setProgrammesText] = useState('Foundation Ball Mastery, Evening Tactical Batch');
-  const [monthlyFee, setMonthlyFee] = useState(1800);
-  const [selectedTimings, setSelectedTimings] = useState<string[]>(['Evening (4:30–7:00 PM)']);
-  const [contactPhone, setContactPhone] = useState('');
-  const [contactEmail, setContactEmail] = useState(firebaseUser?.email || '');
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [description, setDescription] = useState('');
 
   // Facility creation state
   const [facName, setFacName] = useState('');
@@ -131,66 +103,6 @@ export function PartnerDashboardPage({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-
-  const toggleItem = (list: string[], val: string, setter: (v: string[]) => void) => {
-    setter(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
-  };
-
-  const handleCreateCoach = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firebaseUser) return;
-    setMsg('');
-    setErr('');
-
-    if (coachName.trim().length < 3) {
-      setErr('Coach or academy name must be at least 3 characters.');
-      return;
-    }
-    if (contactPhone.trim().length < 7) {
-      setErr('Please enter a valid contact phone number.');
-      return;
-    }
-    if (!isValidOptionalUrl(photoUrl)) {
-      setErr('Photo URL must begin with http:// or https://.');
-      return;
-    }
-
-    setBusy(true);
-    try {
-      await createCoachOrAcademy(firebaseUser.uid, {
-        listingType,
-        name: coachName,
-        sport: coachSport,
-        coachingCategory,
-        area: coachArea,
-        address: coachAddress,
-        experienceYears,
-        experienceLevelsServed: selectedExpLevels.length ? selectedExpLevels : ['Beginner'],
-        ageGroups: selectedAgeGroups.length ? selectedAgeGroups : ['U-16'],
-        skillLevelsServed: selectedSkills.length ? selectedSkills : ['Developing'],
-        qualifications,
-        programmes: programmesText.split(',').map((s) => s.trim()).filter(Boolean),
-        monthlyFee,
-        timings: selectedTimings.length ? selectedTimings : ['Evening (4:30–7:00 PM)'],
-        contactPhone,
-        contactEmail,
-        photoUrl,
-        description,
-      });
-      setCoachName('');
-      setQualifications('');
-      setDescription('');
-      const successText = 'Coaching / Academy listing submitted. Status: Unverified · Pending Admin Review.';
-      setMsg(successText);
-      showToast('success', successText);
-    } catch (error) {
-      const errText = error instanceof Error ? error.message : 'Unable to save listing.';
-      setErr(errText);
-      showToast('error', errText);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleCreateFacility = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -360,298 +272,15 @@ export function PartnerDashboardPage({
 
       {activeTab === 'coaching' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form
-            onSubmit={handleCreateCoach}
-            className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4"
-          >
-            <h2 className="text-lg font-bold text-[#0B162C] flex items-center gap-2">
-              <PlusCircle className="w-5 h-5 text-[#047857]" />
-              <span>Register Coach or Academy Profile</span>
-            </h2>
+          <div className="lg:col-span-8">
+            <CoachAcademyRegistrationForms />
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Type</label>
-                <select
-                  value={listingType}
-                  onChange={(e) => setListingType(e.target.value as 'coach' | 'academy')}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                >
-                  <option value="coach">Independent Coach</option>
-                  <option value="academy">Sports Academy</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Sport</label>
-                <select
-                  value={coachSport}
-                  onChange={(e) => setCoachSport(e.target.value as SportType)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                >
-                  {SPORTS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Locality</label>
-                <select
-                  value={coachArea}
-                  onChange={(e) => setCoachArea(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                >
-                  {AHMEDABAD_AREAS.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Coaching Category
-              </label>
-              <select
-                value={coachingCategory}
-                onChange={(e) => setCoachingCategory(e.target.value as CoachingCategory)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {COACHING_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Coach / Academy Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={coachName}
-                  onChange={(e) => setCoachName(e.target.value)}
-                  placeholder="e.g., Ahmedabad Striker Academy"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Full Street Address
-                </label>
-                <input
-                  type="text"
-                  value={coachAddress}
-                  onChange={(e) => setCoachAddress(e.target.value)}
-                  placeholder="Ground name, landmark, Ahmedabad"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Monthly Fee (₹ INR)
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  value={monthlyFee}
-                  onChange={(e) => setMonthlyFee(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Experience (Years)
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={60}
-                  value={experienceYears}
-                  onChange={(e) => setExperienceYears(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Qualifications & Certifications
-              </label>
-              <input
-                type="text"
-                required
-                value={qualifications}
-                onChange={(e) => setQualifications(e.target.value)}
-                placeholder="e.g., AIFF D-License / NIS Diploma in Athletics"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Training Programmes (comma separated)
-              </label>
-              <input
-                type="text"
-                required
-                value={programmesText}
-                onChange={(e) => setProgrammesText(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Age Groups Trained
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {AGE_GROUPS.map((ag) => (
-                  <button
-                    key={ag}
-                    type="button"
-                    onClick={() => toggleItem(selectedAgeGroups, ag, setSelectedAgeGroups)}
-                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
-                      selectedAgeGroups.includes(ag)
-                        ? 'bg-[#0B162C] text-white border-[#0B162C]'
-                        : 'bg-white text-slate-700 border-slate-300'
-                    }`}
-                  >
-                    {ag}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Athlete Experience Levels Accepted
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {EXPERIENCE_LEVELS.map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => toggleItem(selectedExpLevels, lvl, setSelectedExpLevels)}
-                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
-                      selectedExpLevels.includes(lvl)
-                        ? 'bg-[#0B162C] text-white border-[#0B162C]'
-                        : 'bg-white text-slate-700 border-slate-300'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Skill Levels Served
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {SKILL_LEVELS.map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => toggleItem(selectedSkills, lvl, setSelectedSkills)}
-                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
-                      selectedSkills.includes(lvl)
-                        ? 'bg-[#0B162C] text-white border-[#0B162C]'
-                        : 'bg-white text-slate-700 border-slate-300'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Available Batch Timings
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {TIMING_SLOTS.map((slot) => (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => toggleItem(selectedTimings, slot, setSelectedTimings)}
-                    className={`px-3 py-1.5 text-xs rounded-lg border cursor-pointer ${
-                      selectedTimings.includes(slot)
-                        ? 'bg-[#0B162C] text-white border-[#0B162C]'
-                        : 'bg-white text-slate-700 border-slate-300'
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                required
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                placeholder="Contact Phone"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-              <input
-                type="email"
-                required
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
-                placeholder="Contact Email"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-              <input
-                type="url"
-                value={photoUrl}
-                onChange={(e) => setPhotoUrl(e.target.value)}
-                placeholder="Photo URL (optional)"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Training Philosophy & Overview
-              </label>
-              <textarea
-                rows={3}
-                required
-                minLength={10}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] disabled:opacity-50 cursor-pointer"
-            >
-              {busy ? 'Submitting...' : 'Submit Listing for Verification'}
-            </button>
-          </form>
-
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-[#0B162C]">My Coaching Listings</h3>
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-[#0B162C]">My Coaching &amp; Academy Listings</h3>
+            <p className="text-xs text-slate-500">
+              Pending Verification listings remain private until an authorised SportBridge administrator approves and publishes them.
+            </p>
             {myCoaches.length === 0 ? (
               <p className="text-xs text-slate-500">No coaching or academy listings submitted yet.</p>
             ) : (
@@ -663,7 +292,14 @@ export function PartnerDashboardPage({
                       <VerificationBadge status={c.verificationStatus} isSampleDemo={c.isSampleDemo} isDemo={c.isDemo} dataType={c.dataType} compact />
                     </div>
                     <p className="text-xs text-slate-600">
-                      {c.sport} · {c.area} · ₹{c.monthlyFee}/mo
+                      {c.listingType === 'academy' ? 'Sports Academy' : 'Individual Coach'} · {c.sport} · {c.area} · ₹{c.monthlyFee}/mo
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {c.verificationStatus === 'verified'
+                        ? 'Published publicly in Coaching Directory.'
+                        : c.verificationStatus === 'rejected'
+                          ? 'Not approved for public directory.'
+                          : 'Pending Verification — not publicly listed yet.'}
                     </p>
                   </div>
                 ))}

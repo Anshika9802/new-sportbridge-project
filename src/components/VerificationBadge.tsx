@@ -58,7 +58,7 @@ export function VerificationBadge({
       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium whitespace-nowrap"
     >
       <Clock className="w-3 h-3 text-amber-700 shrink-0" />
-      <span>{compact ? 'Unverified' : 'Unverified · Pending Review'}</span>
+      <span>{compact ? 'Pending Verification' : 'Pending Verification · Not Published'}</span>
     </span>
   );
 }

@@ -803,17 +803,52 @@ export function AdminDashboardPage() {
         ) : (
           <div className="divide-y divide-slate-200">
             {pendingCoaches.map((c) => (
-              <div key={c.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs text-slate-500">
-                    {c.listingType === 'academy' ? 'Academy' : 'Coach'} · {c.sport} · {c.area}
-                  </p>
+              <div key={c.id} className="py-4 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-[#0B162C] text-[11px] font-bold">
+                      {c.listingType === 'academy' ? 'Sports Academy' : 'Individual Coach'}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {c.sport} · {c.area} · {c.experienceYears} yrs exp
+                    </span>
+                    <VerificationBadge
+                      status={c.verificationStatus}
+                      isSampleDemo={c.isSampleDemo}
+                      isDemo={c.isDemo}
+                      dataType={c.dataType}
+                      compact
+                    />
+                  </div>
                   <p className="text-sm font-bold text-[#0B162C]">{c.name}</p>
                   <p className="text-xs text-slate-600">
-                    {c.qualifications} · ₹{c.monthlyFee}/mo
+                    <strong>Qualifications:</strong> {c.qualifications} · <strong>Fee:</strong> ₹{c.monthlyFee}/mo
+                  </p>
+                  {c.headCoachName && (
+                    <p className="text-xs text-slate-600">
+                      <strong>Head Coach / Director:</strong> {c.headCoachName}
+                      {c.coachCount ? ` (${c.coachCount} coaches)` : ''}
+                    </p>
+                  )}
+                  {c.sessionFormat && (
+                    <p className="text-xs text-slate-600">
+                      <strong>Format:</strong> {c.sessionFormat}
+                      {c.languagesSpoken?.length ? ` · Languages: ${c.languagesSpoken.join(', ')}` : ''}
+                    </p>
+                  )}
+                  {c.address && (
+                    <p className="text-xs text-slate-600">
+                      <strong>Address:</strong> {c.address}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-600">
+                    <strong>Verification Contact (Admin Only):</strong> {c.contactPhone} · {c.contactEmail}
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
+                    {c.description}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={actionId === c.id}
@@ -821,13 +856,13 @@ export function AdminDashboardPage() {
                       runModeration(
                         c.id,
                         () => moderateCoachOrAcademyAdmin(c.id, { verificationStatus: 'verified' }),
-                        `Verified "${c.name}".`
+                        `Approved and published "${c.name}" to the Coaching Directory.`
                       )
                     }
                     className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#047857] text-white text-xs font-semibold rounded-lg disabled:opacity-50 cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Approve</span>
+                    <span>Approve &amp; Publish</span>
                   </button>
                   <button
                     type="button"
@@ -836,7 +871,7 @@ export function AdminDashboardPage() {
                       runModeration(
                         c.id,
                         () => moderateCoachOrAcademyAdmin(c.id, { verificationStatus: 'rejected' }),
-                        `Rejected "${c.name}".`
+                        `Rejected "${c.name}". It will remain hidden from public listings.`
                       )
                     }
                     className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 cursor-pointer"

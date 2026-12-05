@@ -14,6 +14,7 @@ import {
   TIMING_SLOTS,
   type AIRecommendationResponse,
   type AppRoute,
+  type AthleteProfile,
   type CoachOrAcademy,
   type ExperienceLevel,
   type Facility,
@@ -27,6 +28,7 @@ interface AIRecommendationsPageProps {
   coaches: CoachOrAcademy[];
   facilities: Facility[];
   opportunities: Opportunity[];
+  athleteProfiles?: AthleteProfile[];
   initialPreset?: Partial<GroundedAthleteInput> | null;
   loadingCatalog?: boolean;
   samplePreviewMode?: boolean;
@@ -38,6 +40,7 @@ export function AIRecommendationsPage({
   coaches,
   facilities,
   opportunities,
+  athleteProfiles = [],
   initialPreset = null,
   loadingCatalog = false,
   samplePreviewMode = false,
@@ -707,6 +710,8 @@ export function AIRecommendationsPage({
             coaches={coaches}
             facilities={facilities}
             opportunities={opportunities}
+            athleteProfiles={athleteProfiles}
+            onNavigate={onNavigate}
             embedded
           />
         </section>

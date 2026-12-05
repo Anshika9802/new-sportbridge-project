@@ -188,7 +188,7 @@ export function CoachingDirectoryPage({
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('auth')}
+            onClick={() => onNavigate('register-partner')}
             className="px-5 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Register Coach / Academy
@@ -397,7 +397,7 @@ export function CoachingDirectoryPage({
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => onNavigate('auth')}
+                onClick={() => onNavigate('register-partner')}
                 className="px-5 py-2.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
               >
                 Register as Coach / Academy
@@ -599,6 +599,34 @@ export function CoachingDirectoryPage({
                     : ''}
                 </p>
               </div>
+              {selectedListing.headCoachName && (
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Head Coach / Director</p>
+                  <p className="mt-1 text-[#0B162C]">
+                    {selectedListing.headCoachName}
+                    {selectedListing.coachCount ? ` · ${selectedListing.coachCount} Coaches` : ''}
+                  </p>
+                </div>
+              )}
+              {selectedListing.sessionFormat && (
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Coaching Format</p>
+                  <p className="mt-1 text-[#0B162C]">
+                    {selectedListing.sessionFormat}
+                    {selectedListing.languagesSpoken?.length
+                      ? ` · ${selectedListing.languagesSpoken.join(', ')}`
+                      : ''}
+                  </p>
+                </div>
+              )}
+              {selectedListing.facilitiesAvailable && selectedListing.facilitiesAvailable.length > 0 && (
+                <div className="sm:col-span-2">
+                  <p className="text-xs font-semibold text-slate-500">Academy Facilities</p>
+                  <p className="mt-1 text-[#0B162C]">
+                    {selectedListing.facilitiesAvailable.join(', ')}
+                  </p>
+                </div>
+              )}
             </div>
 
             {selectedListing.specialisations && selectedListing.specialisations.length > 0 && (

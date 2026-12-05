@@ -27,6 +27,7 @@ interface AthleteProfilesPageProps {
   samplePreviewMode?: boolean;
   onEnableSamplePreview?: () => void;
   onMatchAthleteInAI?: (preset: Partial<GroundedAthleteInput>) => void;
+  onOpenAthleteDashboard?: (athleteId?: string) => void;
   onNavigate: (route: AppRoute) => void;
 }
 
@@ -36,6 +37,7 @@ export function AthleteProfilesPage({
   samplePreviewMode = true,
   onEnableSamplePreview,
   onMatchAthleteInAI,
+  onOpenAthleteDashboard,
   onNavigate,
 }: AthleteProfilesPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -92,13 +94,24 @@ export function AthleteProfilesPage({
               Explore fictional Ahmedabad Football and Athletics athlete profiles demonstrating goals, age brackets, training timings, and budgets. All profiles displayed here are strictly read-only demonstration records; real athlete accounts remain private.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('auth')}
-            className="px-5 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Create Your Athlete Profile
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onOpenAthleteDashboard ? onOpenAthleteDashboard() : onNavigate('athlete-dashboard')
+              }
+              className="px-4 py-2.5 bg-[#00E676] text-[#0B162C] text-sm font-bold rounded-lg hover:bg-[#1ef08a] whitespace-nowrap cursor-pointer"
+            >
+              Open Athlete Dashboard
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('auth')}
+              className="px-4 py-2.5 bg-[#0B162C] text-white text-sm font-semibold rounded-lg hover:bg-[#132240] whitespace-nowrap cursor-pointer"
+            >
+              Create Your Athlete Profile
+            </button>
+          </div>
         </div>
 
         {/* Filters */}
@@ -304,33 +317,46 @@ export function AthleteProfilesPage({
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
                     <Lock className="w-3 h-3" />
                     <span>Read-only demo record</span>
                   </span>
-                  {onMatchAthleteInAI && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() =>
-                        onMatchAthleteInAI({
-                          fullName: athlete.fullName,
-                          age: athlete.age,
-                          area: athlete.area,
-                          preferredSport: athlete.preferredSport,
-                          experienceLevel: athlete.experienceLevel,
-                          skillLevel: athlete.skillLevel,
-                          trainingGoals: athlete.trainingGoals,
-                          monthlyBudget: athlete.monthlyBudget,
-                          preferredTimings: athlete.preferredTimings,
-                        })
+                        onOpenAthleteDashboard
+                          ? onOpenAthleteDashboard(athlete.id || athlete.userId)
+                          : onNavigate('athlete-dashboard')
                       }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
+                      className="px-2.5 py-1.5 border border-slate-300 bg-white text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#00E676]" />
-                      <span>Test AI Match</span>
+                      Dashboard
                     </button>
-                  )}
+                    {onMatchAthleteInAI && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onMatchAthleteInAI({
+                            fullName: athlete.fullName,
+                            age: athlete.age,
+                            area: athlete.area,
+                            preferredSport: athlete.preferredSport,
+                            experienceLevel: athlete.experienceLevel,
+                            skillLevel: athlete.skillLevel,
+                            trainingGoals: athlete.trainingGoals,
+                            monthlyBudget: athlete.monthlyBudget,
+                            preferredTimings: athlete.preferredTimings,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#00E676]" />
+                        <span>AI Match</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}

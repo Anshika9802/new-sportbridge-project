@@ -70,22 +70,46 @@ function makeDocId(prefix: string): string {
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-export function calculateAthleteProfileCompletion(p: Partial<AthleteProfile>): number {
-  const checks = [
-    Boolean(p.fullName && p.fullName.trim().length >= 2),
-    typeof p.age === 'number' && p.age >= 6,
-    Boolean(p.area),
-    Boolean(p.preferredSport),
-    Boolean(p.experienceLevel),
-    Boolean(p.skillLevel),
-    Boolean(p.trainingGoals && p.trainingGoals.trim().length >= 3),
-    typeof p.monthlyBudget === 'number' && p.monthlyBudget >= 0,
-    Boolean(p.preferredTimings),
-    Boolean(p.previousAchievements && p.previousAchievements.trim().length > 0),
-    Boolean(p.photoUrl && p.photoUrl.trim().length > 0),
-    !p.isUnder18 || (Boolean(p.parentalConsent) && Boolean(p.guardianName) && Boolean(p.guardianContact)),
+export interface ProfileCompletionItem {
+  key: string;
+  label: string;
+  completed: boolean;
+}
+
+export function getAthleteCompletionBreakdown(
+  p: Partial<AthleteProfile>,
+  includeGuardianNames = true
+): ProfileCompletionItem[] {
+  return [
+    { key: 'fullName', label: 'Full Name', completed: Boolean(p.fullName && p.fullName.trim().length >= 2) },
+    { key: 'age', label: 'Age Bracket', completed: typeof p.age === 'number' && p.age >= 6 },
+    { key: 'area', label: 'Ahmedabad Area', completed: Boolean(p.area) },
+    { key: 'sport', label: 'Preferred Sport', completed: Boolean(p.preferredSport) },
+    { key: 'experience', label: 'Experience Level', completed: Boolean(p.experienceLevel) },
+    { key: 'skill', label: 'Skill Level', completed: Boolean(p.skillLevel) },
+    { key: 'goals', label: 'Training Goals', completed: Boolean(p.trainingGoals && p.trainingGoals.trim().length >= 3) },
+    { key: 'budget', label: 'Monthly Budget', completed: typeof p.monthlyBudget === 'number' && p.monthlyBudget >= 0 },
+    { key: 'timings', label: 'Preferred Timings', completed: Boolean(p.preferredTimings) },
+    {
+      key: 'achievements',
+      label: 'Previous Achievements',
+      completed: Boolean(p.previousAchievements && p.previousAchievements.trim().length > 0),
+    },
+    { key: 'photo', label: 'Profile Photo URL', completed: Boolean(p.photoUrl && p.photoUrl.trim().length > 0) },
+    {
+      key: 'consent',
+      label: p.isUnder18 ? 'Under-18 Guardian Consent' : 'Adult Eligibility Confirmed',
+      completed:
+        !p.isUnder18 ||
+        (Boolean(p.parentalConsent) &&
+          (!includeGuardianNames || (Boolean(p.guardianName) && Boolean(p.guardianContact)))),
+    },
   ];
-  const score = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+}
+
+export function calculateAthleteProfileCompletion(p: Partial<AthleteProfile>): number {
+  const items = getAthleteCompletionBreakdown(p, true);
+  const score = Math.round((items.filter((i) => i.completed).length / items.length) * 100);
   return Math.min(100, Math.max(0, score));
 }
 
@@ -410,12 +434,18 @@ export function subscribePublicCoachesAndAcademies(
   const path = 'coachesAndAcademies';
   const q = query(
     collection(db, path),
-    where('verificationStatus', 'in', ['verified', 'pending', 'sample_demo'])
+    where('verificationStatus', 'in', ['verified', 'sample_demo'])
   );
   return onSnapshot(
     q,
     (snap) => {
-      const rows = snap.docs.map((d) => ({ ...(d.data() as CoachOrAcademy), id: d.id }));
+      const rows = snap.docs
+        .map((d) => ({ ...(d.data() as CoachOrAcademy), id: d.id }))
+        .filter(
+          (item) =>
+            item.verificationStatus === 'verified' ||
+            item.verificationStatus === 'sample_demo'
+        );
       onData(sortByVerificationPriority(rows));
     },
     (err) => {
@@ -492,6 +522,27 @@ export async function createCoachOrAcademy(
   if (input.coachingCategory?.trim()) {
     payload.coachingCategory = clip(input.coachingCategory, 80);
   }
+  if (input.specialisations?.length) {
+    payload.specialisations = clipList(input.specialisations, 10, 80);
+  }
+  if (input.headCoachName?.trim()) {
+    payload.headCoachName = clip(input.headCoachName, 120);
+  }
+  if (typeof input.coachCount === 'number' && Number.isFinite(input.coachCount) && input.coachCount >= 1) {
+    payload.coachCount = Math.min(100, Math.max(1, Math.round(input.coachCount)));
+  }
+  if (input.facilitiesAvailable?.length) {
+    payload.facilitiesAvailable = clipList(input.facilitiesAvailable, 10, 60);
+  }
+  if (input.sessionFormat?.trim()) {
+    payload.sessionFormat = clip(input.sessionFormat, 80);
+  }
+  if (input.languagesSpoken?.length) {
+    payload.languagesSpoken = clipList(input.languagesSpoken, 6, 40);
+  }
+  if (input.websiteUrl?.trim()) {
+    payload.websiteUrl = clip(input.websiteUrl, 300);
+  }
 
   try {
     await setDoc(doc(db, 'coachesAndAcademies', id), payload);
@@ -525,6 +576,27 @@ export async function updateCoachOrAcademyOwner(
   }
   if (input.coachingCategory !== undefined) {
     updates.coachingCategory = clip(input.coachingCategory, 80);
+  }
+  if (input.specialisations) {
+    updates.specialisations = clipList(input.specialisations, 10, 80);
+  }
+  if (input.headCoachName !== undefined) {
+    updates.headCoachName = clip(input.headCoachName, 120);
+  }
+  if (typeof input.coachCount === 'number' && Number.isFinite(input.coachCount) && input.coachCount >= 1) {
+    updates.coachCount = Math.min(100, Math.max(1, Math.round(input.coachCount)));
+  }
+  if (input.facilitiesAvailable) {
+    updates.facilitiesAvailable = clipList(input.facilitiesAvailable, 10, 60);
+  }
+  if (input.sessionFormat !== undefined) {
+    updates.sessionFormat = clip(input.sessionFormat, 80);
+  }
+  if (input.languagesSpoken) {
+    updates.languagesSpoken = clipList(input.languagesSpoken, 6, 40);
+  }
+  if (input.websiteUrl !== undefined) {
+    updates.websiteUrl = clip(input.websiteUrl, 300);
   }
   if (input.skillLevelsServed) updates.skillLevelsServed = clipList(input.skillLevelsServed, 6, 40);
   if (input.qualifications) updates.qualifications = clip(input.qualifications, 400);
