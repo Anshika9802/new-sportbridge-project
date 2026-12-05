@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  CheckCircle2,
   Clock,
+  Download,
   Expand,
   FlaskConical,
   Link2,
@@ -28,6 +30,11 @@ import {
   POWER_BI_EMBED_PLACEHOLDER,
   validatePowerBiEmbedUrl,
 } from '../utils/demoAnalytics';
+import {
+  buildDemoDatasetCsvExport,
+  DEMO_CSV_FILENAME,
+  triggerDemoCsvDownload,
+} from '../utils/demoCsvExport';
 
 const POWER_BI_STORAGE_KEY = 'sportbridge_powerbi_embed_url';
 
@@ -58,6 +65,29 @@ export function SportsOpportunityAnalyticsSection({
       }),
     [demoCoaches, demoFacilities, demoOpportunities, demoAthleteProfiles]
   );
+
+  const csvExport = useMemo(
+    () =>
+      buildDemoDatasetCsvExport({
+        demoCoaches,
+        demoFacilities,
+        demoOpportunities,
+        demoAthleteProfiles,
+      }),
+    [demoCoaches, demoFacilities, demoOpportunities, demoAthleteProfiles]
+  );
+
+  const [exportStatusMessage, setExportStatusMessage] = useState<string>('');
+
+  const handleDownloadCsv = () => {
+    triggerDemoCsvDownload(csvExport.csvContent);
+    const summary = csvExport.categoryCounts
+      .map((c) => `${c.category}: ${c.count}`)
+      .join(' · ');
+    setExportStatusMessage(
+      `Downloaded ${DEMO_CSV_FILENAME} (${csvExport.totalRecords} DEMO DATA records across 8 categories — ${summary}).`
+    );
+  };
 
   const [categoryScope, setCategoryScope] = useState<'events' | 'dataset'>('events');
   const [locationScope, setLocationScope] = useState<
@@ -158,6 +188,14 @@ export function SportsOpportunityAnalyticsSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleDownloadCsv}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#00E676] text-[#0B162C] text-xs font-bold rounded-lg hover:bg-[#1ef08a] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download CSV ({csvExport.totalRecords} Demo Records)</span>
+          </button>
           {onNavigate && (
             <button
               type="button"
@@ -465,6 +503,14 @@ export function SportsOpportunityAnalyticsSection({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={handleDownloadCsv}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#047857]" />
+              <span>Export Power BI CSV ({csvExport.totalRecords})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowEmbedConfig((prev) => !prev)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -508,6 +554,25 @@ export function SportsOpportunityAnalyticsSection({
             )}
           </div>
         </div>
+
+        {exportStatusMessage && (
+          <div
+            role="status"
+            className="bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-xl p-3.5 flex items-start justify-between gap-3 text-xs"
+          >
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />
+              <p className="leading-relaxed font-medium">{exportStatusMessage}</p>
+            </div>
+            <a
+              href={`${import.meta.env.BASE_URL}${DEMO_CSV_FILENAME}`}
+              download={DEMO_CSV_FILENAME}
+              className="font-semibold text-[#047857] hover:underline whitespace-nowrap shrink-0"
+            >
+              Direct CSV Link
+            </a>
+          </div>
+        )}
 
         {/* Optional Power BI URL Configuration Drawer (Never required to run SportBridge AI) */}
         {showEmbedConfig && (

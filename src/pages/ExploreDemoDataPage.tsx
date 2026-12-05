@@ -4,7 +4,9 @@ import {
   Award,
   Building2,
   Calendar,
+  CheckCircle2,
   Clock,
+  Download,
   Eye,
   FlaskConical,
   Loader2,
@@ -30,6 +32,11 @@ import {
   type Facility,
   type Opportunity,
 } from '../types/sportbridge';
+import {
+  buildDemoDatasetCsvExport,
+  DEMO_CSV_FILENAME,
+  triggerDemoCsvDownload,
+} from '../utils/demoCsvExport';
 
 export type DemoCategoryKey =
   | 'all'
@@ -146,6 +153,7 @@ export function ExploreDemoDataPage({
   const [sportFilter, setSportFilter] = useState<'All' | 'Football' | 'Athletics'>('All');
   const [areaFilter, setAreaFilter] = useState<string>('All');
   const [detailModalRecord, setDetailModalRecord] = useState<SelectedReadOnlyRecord | null>(null);
+  const [exportStatusMessage, setExportStatusMessage] = useState<string>('');
   const recordsSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -180,6 +188,17 @@ export function ExploreDemoDataPage({
       athlete_profiles: demoAthleteProfiles,
     };
   }, [demoCoaches, demoFacilities, demoOpportunities, demoAthleteProfiles]);
+
+  const csvExport = useMemo(
+    () =>
+      buildDemoDatasetCsvExport({
+        demoCoaches,
+        demoFacilities,
+        demoOpportunities,
+        demoAthleteProfiles,
+      }),
+    [demoCoaches, demoFacilities, demoOpportunities, demoAthleteProfiles]
+  );
 
   const totalRecords =
     groupedDemoRecords.football_academies.length +
@@ -353,17 +372,54 @@ export function ExploreDemoDataPage({
                   Records across 8 categories
                 </p>
               </div>
-              {onNavigate && (
+              <div className="space-y-2">
                 <button
                   type="button"
-                  onClick={() => onNavigate('analytics')}
-                  className="w-full px-3 py-2 bg-[#00E676] text-[#0B162C] text-xs font-bold rounded-lg hover:bg-[#1ef08a] transition-colors cursor-pointer whitespace-nowrap"
+                  onClick={() => {
+                    triggerDemoCsvDownload(csvExport.csvContent);
+                    const summary = csvExport.categoryCounts
+                      .map((c) => `${c.category}: ${c.count}`)
+                      .join(' · ');
+                    setExportStatusMessage(
+                      `Exported ${csvExport.totalRecords} DEMO DATA records to ${DEMO_CSV_FILENAME} (${summary}).`
+                    );
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#00E676] text-[#0B162C] text-xs font-bold rounded-lg hover:bg-[#1ef08a] transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Sports Opportunity Analytics →
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV for Power BI ({csvExport.totalRecords})</span>
                 </button>
-              )}
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('analytics')}
+                    className="w-full px-3 py-2 border border-white/20 bg-white/10 text-white text-xs font-semibold rounded-lg hover:bg-white/15 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Sports Opportunity Analytics →
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {exportStatusMessage && (
+            <div
+              role="status"
+              className="mt-4 bg-emerald-950/70 border border-emerald-400/50 text-emerald-100 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+            >
+              <span className="inline-flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#00E676] shrink-0 mt-0.5" />
+                <span>{exportStatusMessage}</span>
+              </span>
+              <a
+                href={`${import.meta.env.BASE_URL}${DEMO_CSV_FILENAME}`}
+                download={DEMO_CSV_FILENAME}
+                className="font-bold text-[#00E676] hover:underline whitespace-nowrap"
+              >
+                Direct CSV Download
+              </a>
+            </div>
+          )}
 
           {/* Clear Fictional Data Disclaimer */}
           <div
