@@ -9,6 +9,9 @@ import type {
 export const POWER_BI_EMBED_PLACEHOLDER =
   'https://app.powerbi.com/view?r=YOUR_POWER_BI_EMBED_TOKEN';
 
+export const ANALYTICS_PDF_REPORT_URL =
+  'https://anshika9802.github.io/new-sportbridge-project/reports/SportBridge_AI_Analytics.pdf';
+
 export interface DistributionRow {
   key: string;
   label: string;

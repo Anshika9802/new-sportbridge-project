@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Building2,
   CheckCircle2,
-  Clock,
   Download,
   Expand,
+  ExternalLink,
+  FileText,
   FlaskConical,
   Link2,
-  MapPin,
   Minimize2,
   RotateCcw,
+  Trophy,
+  Users,
 } from 'lucide-react';
 import {
   DEMO_ATHLETE_PROFILES,
@@ -26,6 +29,7 @@ import type {
   Opportunity,
 } from '../types/sportbridge';
 import {
+  ANALYTICS_PDF_REPORT_URL,
   computeDemoDatasetAnalytics,
   POWER_BI_EMBED_PLACEHOLDER,
   validatePowerBiEmbedUrl,
@@ -78,6 +82,7 @@ export function SportsOpportunityAnalyticsSection({
   );
 
   const [exportStatusMessage, setExportStatusMessage] = useState<string>('');
+  const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
 
   const handleDownloadCsv = () => {
     triggerDemoCsvDownload(csvExport.csvContent);
@@ -87,6 +92,37 @@ export function SportsOpportunityAnalyticsSection({
     setExportStatusMessage(
       `Downloaded ${DEMO_CSV_FILENAME} (${csvExport.totalRecords} DEMO DATA records across 8 categories — ${summary}).`
     );
+  };
+
+  const handleDownloadPdfReport = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const response = await fetch(ANALYTICS_PDF_REPORT_URL, { mode: 'cors' });
+      if (!response.ok) throw new Error('PDF fetch failed');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = 'SportBridge_AI_Analytics.pdf';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch {
+      const fallback = document.createElement('a');
+      fallback.href = ANALYTICS_PDF_REPORT_URL;
+      fallback.target = '_blank';
+      fallback.rel = 'noopener noreferrer';
+      fallback.style.display = 'none';
+      document.body.appendChild(fallback);
+      fallback.click();
+      document.body.removeChild(fallback);
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const [categoryScope, setCategoryScope] = useState<'events' | 'dataset'>('events');
@@ -121,6 +157,7 @@ export function SportsOpportunityAnalyticsSection({
   const [embedUrlInput, setEmbedUrlInput] = useState<string>(savedEmbedUrl);
   const [embedUrlError, setEmbedUrlError] = useState<string>('');
   const [showEmbedConfig, setShowEmbedConfig] = useState<boolean>(false);
+  const [reportViewMode, setReportViewMode] = useState<'pdf' | 'embed'>('pdf');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   useEffect(() => {
@@ -150,6 +187,7 @@ export function SportsOpportunityAnalyticsSection({
     }
     setEmbedUrlError('');
     setSavedEmbedUrl(res.url);
+    setReportViewMode('embed');
     setShowEmbedConfig(false);
     try {
       window.localStorage.setItem(POWER_BI_STORAGE_KEY, res.url);
@@ -162,6 +200,7 @@ export function SportsOpportunityAnalyticsSection({
     setSavedEmbedUrl('');
     setEmbedUrlInput('');
     setEmbedUrlError('');
+    setReportViewMode('pdf');
     setIsExpanded(false);
     setShowEmbedConfig(false);
     try {
@@ -177,13 +216,13 @@ export function SportsOpportunityAnalyticsSection({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="max-w-3xl space-y-2">
           <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
-            Dataset Intelligence &amp; Power BI Container
+            Power BI Prototype Insights · Fictional Demonstration Data
           </p>
           <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#0B162C] text-balance">
             Sports Opportunity Analytics
           </h2>
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            Real-time aggregation across SportBridge AI&rsquo;s existing Ahmedabad Football and Athletics demo dataset paired with a responsive Microsoft Power BI report container.
+            This dashboard presents insights from SportBridge AI&rsquo;s {analytics.totalDemoRecords}-record fictional demo dataset across Ahmedabad Football and Athletics opportunities, facilities, coaching directories, and sample athlete profiles.
           </p>
         </div>
 
@@ -226,15 +265,15 @@ export function SportsOpportunityAnalyticsSection({
         <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p className="font-bold">
-            Fictional Demo Data Analytics Disclaimer
+            Fictional Demonstration Data Disclaimer
           </p>
           <p className="text-amber-900 leading-relaxed">
-            All metrics, category counts, neighbourhood totals, and charts displayed in Sports Opportunity Analytics are calculated directly from the {analytics.totalDemoRecords} fictional sample records created for demonstration purposes. They do not represent verified real-world listings, live user registrations, or external market figures.
+            This report is based on fictional demonstration data created for the SportBridge AI prototype. It does not represent verified real-world sports records.
           </p>
         </div>
       </div>
 
-      {/* KPI Metrics Row (Computed strictly from existing 61 demo records) */}
+      {/* Four Key Demo Statistics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
@@ -254,40 +293,45 @@ export function SportsOpportunityAnalyticsSection({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">Football Opportunities</span>
-            <span className="text-xs font-medium text-[#047857]">Events &amp; Trials</span>
+            <span className="text-xs font-semibold text-slate-600">Sports Covered</span>
+            <Trophy className="w-4 h-4 text-[#047857]" />
           </div>
-          <p className="mt-3 font-mono-tabular text-3xl font-bold text-[#0B162C] tabular-nums">
-            {analytics.footballOpportunitiesCount}
-          </p>
+          <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+            <span className="font-mono-tabular text-3xl font-bold text-[#0B162C] tabular-nums">
+              2
+            </span>
+            <span className="text-xs font-semibold text-[#047857]">
+              (Football and Athletics)
+            </span>
+          </div>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
-            {analytics.footballTotalRecordsCount} total Football records across full {analytics.totalDemoRecords}-record demo dataset
+            Football ({analytics.footballTotalRecordsCount} records) and Athletics ({analytics.athleticsTotalRecordsCount} records)
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">Athletics Opportunities</span>
-            <span className="text-xs font-medium text-[#047857]">Meets &amp; Aid</span>
+            <span className="text-xs font-semibold text-slate-600">Categories</span>
+            <Building2 className="w-4 h-4 text-[#047857]" />
           </div>
           <p className="mt-3 font-mono-tabular text-3xl font-bold text-[#0B162C] tabular-nums">
-            {analytics.athleticsOpportunitiesCount}
+            {analytics.datasetCategoryDistribution.length}
           </p>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
-            {analytics.athleticsTotalRecordsCount} total Athletics records across full {analytics.totalDemoRecords}-record demo dataset
+            {analytics.footballOpportunitiesCount} Football &amp; {analytics.athleticsOpportunitiesCount} Athletics events across {analytics.uniqueAreasCount} areas
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">Ahmedabad Zones Covered</span>
-            <MapPin className="w-4 h-4 text-[#047857]" />
+            <span className="text-xs font-semibold text-slate-600">Athlete Profiles</span>
+            <Users className="w-4 h-4 text-[#047857]" />
           </div>
           <p className="mt-3 font-mono-tabular text-3xl font-bold text-[#0B162C] tabular-nums">
-            {analytics.uniqueAreasCount}
+            {analytics.totalAthleteProfiles}
           </p>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
-            {analytics.freeOpportunitiesCount} of {analytics.totalOpportunities} opportunities offer ₹0 free entry / full waiver
+            Fictional sample athletes · {analytics.freeOpportunitiesCount} of {analytics.totalOpportunities} events ₹0 free entry
           </p>
         </div>
       </div>
@@ -482,7 +526,7 @@ export function SportsOpportunityAnalyticsSection({
         />
       )}
       <section
-        aria-label="Power BI Dashboard Embed Container"
+        aria-label="Power BI Analytics PDF Report Container"
         className={`bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5 ${
           isExpanded ? 'fixed inset-3 sm:inset-6 z-50 overflow-y-auto shadow-2xl' : ''
         }`}
@@ -493,14 +537,35 @@ export function SportsOpportunityAnalyticsSection({
               <BarChart3 className="w-4 h-4 text-[#047857]" />
               <span className="font-semibold text-[#0B162C]">Microsoft Power BI Report</span>
               <span aria-hidden="true">·</span>
-              <span>{savedEmbedUrl ? 'Embed Report Active' : 'Coming Soon'}</span>
+              <span className="text-amber-900 font-semibold">Fictional Demonstration Data</span>
+              <span aria-hidden="true">·</span>
+              <span>Open Access (No Login)</span>
             </div>
             <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0B162C]">
-              Interactive Power BI Dashboard Container
+              Power BI Analytics Report Viewer
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href={ANALYTICS_PDF_REPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] transition-colors whitespace-nowrap shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>View Full Analytics Report</span>
+            </a>
+            <a
+              href={ANALYTICS_PDF_REPORT_URL}
+              download="SportBridge_AI_Analytics.pdf"
+              onClick={handleDownloadPdfReport}
+              aria-busy={downloadingPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#00E676] text-[#0B162C] text-xs font-bold rounded-lg hover:bg-[#1ef08a] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{downloadingPdf ? 'Downloading PDF...' : 'Download Analytics Report'}</span>
+            </a>
             <button
               type="button"
               onClick={handleDownloadCsv}
@@ -508,6 +573,23 @@ export function SportsOpportunityAnalyticsSection({
             >
               <Download className="w-3.5 h-3.5 text-[#047857]" />
               <span>Export Power BI CSV ({csvExport.totalRecords})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isExpanded ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Exit Fullscreen</span>
+                </>
+              ) : (
+                <>
+                  <Expand className="w-3.5 h-3.5" />
+                  <span>Expand Viewer</span>
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -524,36 +606,48 @@ export function SportsOpportunityAnalyticsSection({
               </span>
             </button>
             {savedEmbedUrl && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 text-[#0B162C] text-xs font-semibold rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {isExpanded ? (
-                    <>
-                      <Minimize2 className="w-3.5 h-3.5" />
-                      <span>Exit Fullscreen</span>
-                    </>
-                  ) : (
-                    <>
-                      <Expand className="w-3.5 h-3.5" />
-                      <span>Expand Container</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetPowerBiUrl}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Clear URL</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={handleResetPowerBiUrl}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear URL</span>
+              </button>
             )}
           </div>
         </div>
+
+        {savedEmbedUrl && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="inline-flex p-1 bg-slate-100 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setReportViewMode('pdf')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  reportViewMode === 'pdf'
+                    ? 'bg-white text-[#0B162C] shadow-xs'
+                    : 'text-slate-600 hover:text-[#0B162C]'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5 text-[#047857]" />
+                <span>Power BI PDF Report</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReportViewMode('embed')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  reportViewMode === 'embed'
+                    ? 'bg-white text-[#0B162C] shadow-xs'
+                    : 'text-slate-600 hover:text-[#0B162C]'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-[#047857]" />
+                <span>Interactive Live Embed</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {exportStatusMessage && (
           <div
@@ -616,15 +710,15 @@ export function SportsOpportunityAnalyticsSection({
           </form>
         )}
 
-        {/* Responsive Embed Viewport */}
+        {/* Responsive Embedded PDF / Live Embed Viewport */}
         <div
           className={`w-full rounded-xl border border-slate-200 bg-[#F8FAFC] overflow-hidden ${
             isExpanded
-              ? 'h-[65vh] min-h-[420px]'
-              : 'aspect-[4/3] sm:aspect-[16/9] min-h-[340px] sm:min-h-[440px]'
+              ? 'h-[70vh] min-h-[420px]'
+              : 'h-[460px] sm:h-[620px] lg:h-[760px]'
           }`}
         >
-          {savedEmbedUrl ? (
+          {savedEmbedUrl && reportViewMode === 'embed' ? (
             <iframe
               title="SportBridge AI Power BI Sports Opportunity Analytics Dashboard"
               src={savedEmbedUrl}
@@ -635,53 +729,56 @@ export function SportsOpportunityAnalyticsSection({
               sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
             />
           ) : (
-            <div className="w-full h-full p-6 sm:p-10 flex flex-col items-center justify-center text-center space-y-5">
-              <div className="w-12 h-12 rounded-xl bg-[#0B162C] text-[#00E676] flex items-center justify-center">
-                <Clock className="w-6 h-6" />
-              </div>
-
-              <div className="max-w-xl space-y-2">
-                <p className="text-xs font-semibold text-[#047857] uppercase tracking-wider">
-                  Power BI Integration · Available Soon
-                </p>
-                <h4 className="font-display text-xl sm:text-2xl font-bold text-[#0B162C]">
-                  Power BI Interactive Dashboard Coming Soon
-                </h4>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  The embedded Microsoft Power BI report for SportBridge AI is currently being prepared and will be available here soon. All summary figures, category distributions, and neighbourhood metrics above remain fully functional using the {analytics.totalDemoRecords} fictional Ahmedabad demo records.
-                </p>
-              </div>
-
-              <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-xl p-4 sm:p-5 text-left space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#0B162C]">
-                    Planned Power BI Report Views (Fictional Demo Dataset)
-                  </span>
-                  <span className="text-slate-500">Responsive 4:3 Mobile / 16:9 Desktop Slot</span>
+            <object
+              data={`${ANALYTICS_PDF_REPORT_URL}#view=FitH`}
+              type="application/pdf"
+              aria-label="SportBridge AI Analytics Dashboard Power BI PDF Report"
+              className="w-full h-full block"
+            >
+              <div className="w-full h-full p-6 sm:p-10 flex flex-col items-center justify-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-[#0B162C] text-[#00E676] flex items-center justify-center">
+                  <FileText className="w-6 h-6" />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-600 pt-1 border-t border-slate-100">
-                  <div>
-                    <p className="font-semibold text-[#0B162C]">Sport Split</p>
-                    <p className="mt-0.5 tabular-nums">
-                      {analytics.footballOpportunitiesCount} Football &amp; {analytics.athleticsOpportunitiesCount} Athletics events
-                    </p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-[#0B162C]">Category Coverage</p>
-                    <p className="mt-0.5 tabular-nums">
-                      All 8 categories ({analytics.totalDemoRecords} demo records)
-                    </p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-[#0B162C]">Location Coverage</p>
-                    <p className="mt-0.5 tabular-nums">
-                      {analytics.uniqueAreasCount} Ahmedabad neighbourhoods
-                    </p>
-                  </div>
+                <div className="max-w-lg space-y-1.5">
+                  <h4 className="font-display text-xl font-bold text-[#0B162C]">
+                    SportBridge AI Analytics Dashboard (PDF)
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Inline PDF preview is unavailable on this browser or device. Use the buttons below to view or download the 61-record fictional demo Power BI report directly without logging in.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <a
+                    href={ANALYTICS_PDF_REPORT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B162C] text-white text-xs font-semibold rounded-lg hover:bg-[#132240] transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>View Full Analytics Report</span>
+                  </a>
+                  <a
+                    href={ANALYTICS_PDF_REPORT_URL}
+                    download="SportBridge_AI_Analytics.pdf"
+                    onClick={handleDownloadPdfReport}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#00E676] text-[#0B162C] text-xs font-bold rounded-lg hover:bg-[#1ef08a] transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Analytics Report</span>
+                  </a>
                 </div>
               </div>
-            </div>
+            </object>
           )}
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 pt-1">
+          <span>
+            Fictional Demonstration Data · Report analyses 61 demo records · Accessible without login
+          </span>
+          <span className="font-mono-tabular text-[11px] text-slate-500 break-all">
+            {ANALYTICS_PDF_REPORT_URL}
+          </span>
         </div>
       </section>
     </div>

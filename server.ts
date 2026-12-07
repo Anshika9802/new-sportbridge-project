@@ -695,6 +695,7 @@ RESPONSE GUIDELINES:
   });
 
   if (!isProduction) {
+    app.use('/new-sportbridge-project', express.static(path.resolve(__dirname, 'public')));
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
